@@ -365,21 +365,6 @@ interface AppContextType {
   // Pre-Trial & Hearing
   updatePreTrialCompliance: (matterId: string, updates: Partial<PreTrialComplianceData>) => void;
   updateHearingBrief: (matterId: string, updates: Partial<HearingBriefData>) => void;
-  propagateCourtOutcomeDetailed: (
-    matterId: string,
-    outcomeData: {
-      outcomeType: 'ruling_delivered' | 'judgment_delivered' | 'hearing_conducted' | 'adjourned' | 'directions_given' | 'mention_held';
-      ordersSummary: string;
-      nextDate?: string;
-      nextEventType?: string;
-      directions?: string;
-      costsAwardedKes?: number;
-      tasksToCreate?: { title: string; assignedTo: string; dueDays: number }[];
-      sendSms?: boolean;
-      smsText?: string;
-    }
-  ) => void;
-
   // Judgment, Recovery, Settlement, Closure
   updateJudgmentAward: (matterId: string, updates: Partial<JudgmentAwardData>) => void;
   triggerRecoveryFromJudgment: (matterId: string) => void;
@@ -404,7 +389,7 @@ interface AppContextType {
       requiredDocumentTypeIds?: string[];
       draftingTaskTitle?: string;
     }
-  ) => Promise<{ success: boolean; error?: string }>;
+  ) => Promise<{ success: boolean; error?: string; replayed?: boolean }>;
   rescheduleCalendarEvent: (
     eventId: string,
     newStartAt: string,
@@ -1634,88 +1619,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }));
   }, [currentUser.id]);
 
-  // Propagate Comprehensive Court Outcome
-  const propagateCourtOutcomeDetailed = useCallback((
-    matterId: string,
-    outcomeData: {
-      outcomeType: 'ruling_delivered' | 'judgment_delivered' | 'hearing_conducted' | 'adjourned' | 'directions_given' | 'mention_held';
-      ordersSummary: string;
-      nextDate?: string;
-      nextEventType?: string;
-      directions?: string;
-      costsAwardedKes?: number;
-      tasksToCreate?: { title: string; assignedTo: string; dueDays: number }[];
-      sendSms?: boolean;
-      smsText?: string;
-    }
-  ) => {
-    const now = new Date().toISOString();
-    const matter = matters.find((m) => m.id === matterId);
-
-    // 1. If next date provided, create calendar event
-    if (outcomeData.nextDate) {
-      const newEv: CalendarEvent = {
-        id: `evt-${Date.now()}`,
-        title: `${matter?.internalReference || 'Court Event'}: ${outcomeData.nextEventType || 'Mention / Directions'}`,
-        eventType: 'court',
-        matterId,
-        startAt: `${outcomeData.nextDate}T09:00:00Z`,
-        endAt: `${outcomeData.nextDate}T10:30:00Z`,
-        location: 'Milimani Law Courts, Court 4',
-        courtStatus: 'scheduled',
-        assignedUserId: matter?.currentStageOwnerId || currentUser.id,
-        organizerId: currentUser.id,
-        attendanceNotes: `Scheduled following court order: ${outcomeData.ordersSummary}`,
-      };
-      setCalendarEvents((prev) => [newEv, ...prev]);
-    }
-
-    // 2. Create automated tasks
-    if (outcomeData.tasksToCreate && outcomeData.tasksToCreate.length > 0) {
-      const generatedTasks: Task[] = outcomeData.tasksToCreate.map((t, idx) => ({
-        id: `tsk-outcome-${Date.now()}-${idx + 1}`,
-        title: t.title,
-        description: `Generated from Court Order on ${now.slice(0, 10)}: "${outcomeData.ordersSummary}"`,
-        matterId,
-        stageId: matter?.currentStageId || 10,
-        assignedTo: t.assignedTo || currentUser.id,
-        createdBy: currentUser.id,
-        priority: 'high',
-        status: 'todo',
-        dueAt: new Date(Date.now() + t.dueDays * 86400000).toISOString(),
-        dependsOnTaskIds: [],
-        createdAt: now,
-        updatedAt: now,
-      }));
-      setTasks((prev) => [...generatedTasks, ...prev]);
-    }
-
-    // 3. If SMS is enabled, log notification
-    if (outcomeData.sendSms && matter) {
-      notify(
-        matter.clientId,
-        'Client SMS Sent via Africa\'s Talking',
-        outcomeData.smsText || `Court update on ${matter.internalReference}: ${outcomeData.ordersSummary}`,
-        'system',
-        matterId
-      );
-    }
-
-    logAudit('court.outcome_propagated', 'matter', matterId, matterId, {
-      outcomeType: outcomeData.outcomeType,
-      ordersSummary: outcomeData.ordersSummary,
-      nextDate: outcomeData.nextDate,
-    });
-
-    notify(
-      currentUser.id,
-      'Court Outcome Propagated',
-      `Court orders recorded. Calendar, tasks, and audit logs synchronized for ${matter?.internalReference}.`,
-      'system',
-      matterId
-    );
-  }, [matters, currentUser, logAudit, notify]);
-
   // Judgment, Recovery, Settlement, Closure
   const updateJudgmentAward = useCallback((matterId: string, updates: Partial<JudgmentAwardData>) => {
     if (!runtimeConfig.enableDemoMode) return;
@@ -2032,7 +1935,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         requiredDocumentTypeIds?: string[];
         draftingTaskTitle?: string;
       }
-    ): Promise<{ success: boolean; error?: string }> => {
+    ): Promise<{ success: boolean; error?: string; replayed?: boolean }> => {
       const event = calendarEvents.find((e) => e.id === eventId);
       if (!event) return { success: false, error: 'Court event not found' };
 
@@ -2069,7 +1972,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const savedTask = mapTaskFromApi(response.task);
             setTasks((prev) => [savedTask, ...prev.filter((current) => current.id !== savedTask.id)]);
           }
-          return { success: true };
+          return { success: true, replayed: response.replayed === true };
         }).catch((error) => ({ success: false, error: error instanceof Error ? error.message : 'The server rejected the court outcome.' }));
       }
 
@@ -2186,7 +2089,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           }
         }
       }
-      return { success: true };
+      return { success: true, replayed: false };
     },
     [calendarEvents, currentUser.id, logAudit, notify, createTask]
   );
@@ -3420,7 +3323,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addServiceAttempt,
         updatePreTrialCompliance,
         updateHearingBrief,
-        propagateCourtOutcomeDetailed,
         updateJudgmentAward,
         triggerRecoveryFromJudgment,
         updateRecoveryExecution,

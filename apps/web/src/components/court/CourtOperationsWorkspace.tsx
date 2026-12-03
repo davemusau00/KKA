@@ -70,6 +70,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
     updateServiceQueueItem,
     setSelectedMatterId,
     setActiveWorkspace,
+    hasUserPermission,
   } = useApp();
 
   const [view, setView] = useState<CourtView>('diary');
@@ -148,6 +149,9 @@ export const CourtOperationsWorkspace: React.FC = () => {
   const [outcomeStatus, setOutcomeStatus] = useState<'attended' | 'adjourned' | 'completed'>('attended');
   const [outcomeNotes, setOutcomeNotes] = useState('');
   const [nextDate, setNextDate] = useState('');
+  const [outcomeError, setOutcomeError] = useState<string | null>(null);
+  const [savingOutcome, setSavingOutcome] = useState(false);
+  const canRecordCourtOutcome = hasUserPermission('calendar.manage');
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -169,7 +173,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
       return eventDate >= now && status === 'scheduled';
     }
     if (filterDiary === 'pending_outcome') {
-      return eventDate < now && (status === 'scheduled' || status === 'attended');
+      return eventDate < now && !e.courtOutcome && (status === 'scheduled' || status === 'attended');
     }
     if (filterDiary === 'completed') {
       return status === 'completed' || status === 'adjourned';
@@ -184,7 +188,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
   const upcomingCount = courtEvents.filter((e) => new Date(e.startAt) >= now && (e.courtStatus || 'scheduled') === 'scheduled').length;
   const pendingOutcomeCount = courtEvents.filter(
-    (e) => new Date(e.startAt) < now && ((e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended')
+    (e) => new Date(e.startAt) < now && !e.courtOutcome && ((e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended')
   ).length;
   const activeFilingsCount = courtFilingPackages.filter((f) => f.status !== 'stamped_filed').length;
   const activeServiceCount = serviceQueue.filter((s) => s.status !== 'filed').length;
@@ -220,11 +224,22 @@ export const CourtOperationsWorkspace: React.FC = () => {
   const handleRecordOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEvent) return;
-    const result = await recordCourtOutcome(selectedEvent.id, outcomeStatus, outcomeNotes, nextDate || undefined);
-    if (!result.success) return;
-    handleCloseEvent();
-    setOutcomeNotes('');
-    setNextDate('');
+    setOutcomeError(null);
+    setSavingOutcome(true);
+    try {
+      const result = await recordCourtOutcome(selectedEvent.id, outcomeStatus, outcomeNotes, nextDate || undefined);
+      if (!result.success) {
+        setOutcomeError(result.error || 'The court outcome was not saved.');
+        return;
+      }
+      handleCloseEvent();
+      setOutcomeNotes('');
+      setNextDate('');
+    } catch (error) {
+      setOutcomeError(error instanceof Error ? error.message : 'The court outcome was not saved.');
+    } finally {
+      setSavingOutcome(false);
+    }
   };
 
   const handleUpdateFilingCts = (e: React.FormEvent) => {
@@ -483,7 +498,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
                         {/* Action buttons */}
                         <div className="flex sm:flex-col gap-2 shrink-0">
-                          {(cStatus === 'scheduled' || cStatus === 'attended') && (
+                          {canRecordCourtOutcome && !event.courtOutcome && (cStatus === 'scheduled' || cStatus === 'attended') && (
                             <button
                               onClick={() => {
                                 handleSelectEvent(event);
@@ -803,7 +818,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
             {!selectedEvent ? (
               <div className="space-y-3">
                 {courtEvents
-                  .filter((e) => (e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended')
+                  .filter((e) => !e.courtOutcome && ((e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended'))
                   .filter((e) => new Date(e.startAt) < now)
                   .map((event) => {
                     const matter = getMatter(event.matterId);
@@ -833,7 +848,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
                   })}
 
                 {courtEvents.filter((e) =>
-                  ((e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended') && new Date(e.startAt) < now
+                  !e.courtOutcome && ((e.courtStatus || 'scheduled') === 'scheduled' || e.courtStatus === 'attended') && new Date(e.startAt) < now
                 ).length === 0 && (
                   <div className="py-16 text-center text-slate-400 bg-slate-900/40 rounded-2xl border border-slate-800">
                     <CheckCircle className="w-10 h-10 mx-auto mb-2 text-emerald-500" />
@@ -852,6 +867,8 @@ export const CourtOperationsWorkspace: React.FC = () => {
                   </div>
                 </div>
 
+                {outcomeError && <p role="alert" className="rounded-lg border border-rose-800 bg-rose-950/30 p-3 text-xs text-rose-200">{outcomeError}</p>}
+
                 <div>
                   <label className="block text-slate-300 font-medium mb-1.5">Court Status *</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -863,7 +880,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => setOutcomeStatus(s.id as any)}
+                        onClick={() => setOutcomeStatus(s.id as typeof outcomeStatus)}
                         className={`py-2 px-3 rounded-lg text-xs font-semibold border transition ${
                           outcomeStatus === s.id
                             ? 'bg-blue-600 border-blue-500 text-white'
@@ -902,16 +919,18 @@ export const CourtOperationsWorkspace: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCloseEvent}
+                    disabled={savingOutcome}
                     className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg hover:bg-slate-700 text-xs"
                   >
                     Back to List
                   </button>
                   <button
                     type="submit"
+                    disabled={savingOutcome}
                     className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 transition shadow"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
-                    Save Court Outcome
+                    {savingOutcome ? 'Saving…' : 'Save Court Outcome'}
                   </button>
                 </div>
               </form>

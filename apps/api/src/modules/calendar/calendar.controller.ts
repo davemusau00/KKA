@@ -51,15 +51,15 @@ export class CalendarController {
   @RequirePermissions("calendar.manage")
   outcome(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
     const input = z.object({
-      outcome: z.string().min(2),
-      status: z.string().min(2),
+      outcome: z.string().trim().min(2).max(10_000),
+      status: z.enum(["attended", "adjourned", "completed"]),
       nextDate: z.string().datetime().optional(),
-      directions: z.string().optional(),
+      directions: z.string().trim().max(10_000).optional(),
       courtOrderDocumentId: z.string().optional(),
       deadline: z.object({
         officialDueAt: z.string().datetime(),
-        title: z.string().min(2),
-        taskTitle: z.string().min(2).optional(),
+        title: z.string().trim().min(2).max(300),
+        taskTitle: z.string().trim().min(2).max(300).optional(),
         assignedToId: z.string().optional()
       }).optional()
     }).parse(body);

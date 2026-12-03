@@ -1,277 +1,291 @@
-import React, { useState } from 'react';
-import {
-  Gavel,
-  Calendar,
-  Send,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  AlertTriangle,
-  FileText,
-  Clock,
-  Phone,
-  MessageSquare,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, CheckCircle2, Gavel, Loader2, ShieldAlert } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
-import { Matter, CalendarEventType } from '../../../types';
+import { runtimeConfig } from '../../../config/runtime';
+import { CalendarEvent, CourtEventStatus, Matter } from '../../../types';
 
 interface CourtOutcomeWorkspaceProps {
   matter: Matter;
 }
 
+function eventDateLabel(event: CalendarEvent): string {
+  return new Date(event.startAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
 export const CourtOutcomeWorkspace: React.FC<CourtOutcomeWorkspaceProps> = ({ matter }) => {
-  const { propagateCourtOutcomeDetailed, currentUser, clients } = useApp();
+  const { calendarEvents, recordCourtOutcome, hasUserPermission, setActiveWorkspace } = useApp();
+  const canRecord = hasUserPermission('calendar.manage');
+  const [eventId, setEventId] = useState('');
+  const [status, setStatus] = useState<Extract<CourtEventStatus, 'attended' | 'adjourned' | 'completed'>>('attended');
+  const [outcome, setOutcome] = useState('');
+  const [nextDate, setNextDate] = useState('');
+  const [hasFilingDirection, setHasFilingDirection] = useState(false);
+  const [officialDeadline, setOfficialDeadline] = useState('');
+  const [deadlineTitle, setDeadlineTitle] = useState('');
+  const [taskTitle, setTaskTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
-  const client = clients.find((c) => c.id === matter.clientId);
-
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [outcomeType, setOutcomeType] = useState<
-    'ruling_delivered' | 'judgment_delivered' | 'hearing_conducted' | 'adjourned' | 'directions_given' | 'mention_held'
-  >('hearing_conducted');
-  const [judgeName, setJudgeName] = useState<string>('Hon. P. Mutua (Chief Magistrate)');
-  const [ordersSummary, setOrdersSummary] = useState<string>(
-    'Plaintiff closed their case after calling PW1, PW2 and PW3. Defense to open case on the next trial date.'
+  const courtEvents = useMemo(
+    () => calendarEvents
+      .filter((event) => event.matterId === matter.id && event.eventType === 'court')
+      .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime()),
+    [calendarEvents, matter.id],
   );
-  const [nextDate, setNextDate] = useState<string>(
-    new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10)
+  const pendingEvents = useMemo(
+    () => courtEvents.filter((event) => !event.courtOutcome && event.courtStatus !== 'cancelled'),
+    [courtEvents],
   );
-  const [nextEventType, setNextEventType] = useState<string>('Court Hearing');
-  const [clientSmsText, setClientSmsText] = useState<string>(
-    `Dear ${client?.displayName || 'Client'}, your court hearing for matter ${matter.internalReference} has concluded today. Next court date is set for ${nextDate} for Defense hearing.`
+  const recordedEvents = useMemo(
+    () => courtEvents.filter((event) => Boolean(event.courtOutcome)),
+    [courtEvents],
   );
+  const selectedEvent = pendingEvents.find((event) => event.id === eventId);
 
-  const [tasksToGenerate, setTasksToGenerate] = useState<Array<{ title: string; assignedTo: string; dueDays: number }>>([
-    { title: `Prepare trial transcript & witness notes from hearing on ${date}`, assignedTo: currentUser.id, dueDays: 7 },
-    { title: `File updated authority list before ${nextDate}`, assignedTo: matter.currentStageOwnerId || currentUser.id, dueDays: 14 },
-  ]);
+  useEffect(() => {
+    if (!pendingEvents.some((event) => event.id === eventId)) {
+      setEventId(pendingEvents[0]?.id || '');
+    }
+  }, [eventId, pendingEvents]);
 
-  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedEvent || !canRecord || saving) return;
+    setError(null);
+    setSuccess(null);
+    if (!outcome.trim()) {
+      setError('Enter the result and directions recorded by the court.');
+      return;
+    }
+    if (hasFilingDirection && (!officialDeadline || !deadlineTitle.trim())) {
+      setError('Enter the official date and title from the court direction.');
+      return;
+    }
 
-  const handleAddTask = () => {
-    setTasksToGenerate((prev) => [...prev, { title: '', assignedTo: currentUser.id, dueDays: 7 }]);
-  };
-
-  const handleRemoveTask = (index: number) => {
-    setTasksToGenerate((prev) => prev.filter((_, idx) => idx !== index));
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    propagateCourtOutcomeDetailed(matter.id, {
-      outcomeType,
-      ordersSummary,
-      nextDate,
-      nextEventType,
-      tasksToCreate: tasksToGenerate.filter((t) => t.title.trim()),
-      sendSms: true,
-      smsText: clientSmsText,
-    });
-    setSubmittedSuccess(true);
-    setTimeout(() => setSubmittedSuccess(false), 4000);
+    const title = selectedEvent.title;
+    setSaving(true);
+    try {
+      const result = await recordCourtOutcome(
+        selectedEvent.id,
+        status,
+        outcome.trim(),
+        nextDate || undefined,
+        hasFilingDirection
+          ? {
+              filingDeadlineDate: officialDeadline,
+              filingTitle: deadlineTitle.trim(),
+              draftingTaskTitle: taskTitle.trim() || undefined,
+            }
+          : undefined,
+      );
+      if (!result.success) {
+        setError(result.error || 'The court outcome was not saved.');
+        return;
+      }
+      const source = runtimeConfig.enableDemoMode ? 'demo workspace' : 'FirmOS';
+      const replayNote = result.replayed ? 'The existing saved outcome was retrieved.' : 'The linked records were saved.';
+      setSuccess(`${title}: court outcome confirmed in the ${source}. ${replayNote}`);
+      setOutcome('');
+      setNextDate('');
+      setHasFilingDirection(false);
+      setOfficialDeadline('');
+      setDeadlineTitle('');
+      setTaskTitle('');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'The court outcome was not saved.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="space-y-6 text-xs">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-amber-500 font-bold uppercase text-[10px]">
-              Stage 12: Court Outcome &amp; Automated Propagation
-            </span>
-            <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">
-              Matter: {matter.internalReference}
-            </span>
-          </div>
-          <h2 className="text-base font-serif font-bold text-slate-100 mt-1">
-            Record Court Orders, Calendar Event &amp; Client SMS Notification
-          </h2>
+    <section className="space-y-5 text-sm" aria-labelledby="court-outcome-heading">
+      <header className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+        <div className="flex items-center gap-2 text-amber-400">
+          <Gavel className="h-4 w-4" aria-hidden="true" />
+          <span className="text-xs font-semibold uppercase tracking-wide">Court outcome</span>
         </div>
-
-        {submittedSuccess && (
-          <span className="text-emerald-400 font-mono font-bold flex items-center gap-1">
-            <CheckCircle2 className="w-4 h-4" />
-            Orders Propagated to Calendar, Tasks &amp; Comms
-          </span>
+        <h2 id="court-outcome-heading" className="mt-2 text-base font-semibold text-slate-100">
+          Record an outcome for {matter.internalReference}
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          Choose an existing court diary entry. Saving can create its linked next date, official deadline,
+          preparation task, and audit record. This form does not send client messages.
+        </p>
+        {runtimeConfig.enableDemoMode && (
+          <p className="mt-3 rounded-lg border border-amber-700/60 bg-amber-950/30 p-2 text-xs text-amber-200">
+            Demo mode: changes here are not authoritative firm records.
+          </p>
         )}
-      </div>
+      </header>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Court Session Details */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
-          <h3 className="font-mono font-bold text-slate-200 uppercase text-xs flex items-center gap-1.5">
-            <Gavel className="w-3.5 h-3.5 text-blue-400" />
-            <span>1. Court Session Details &amp; Judicial Orders</span>
-          </h3>
+      {success && (
+        <p role="status" aria-live="polite" className="flex items-start gap-2 rounded-lg border border-emerald-800 bg-emerald-950/30 p-3 text-xs text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {success}
+        </p>
+      )}
+      {error && <p role="alert" className="rounded-lg border border-rose-800 bg-rose-950/30 p-3 text-xs text-rose-200">{error}</p>}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {!canRecord && (
+        <p role="status" className="flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-slate-300">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+          Your account does not have permission to record court outcomes. Ask a calendar manager to make the update.
+        </p>
+      )}
+
+      {canRecord && selectedEvent && (
+        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-700 bg-slate-900 p-4">
+          <div>
+            <label htmlFor="court-outcome-event" className="mb-1 block text-xs font-medium text-slate-300">Court diary entry</label>
+            <select
+              id="court-outcome-event"
+              value={selectedEvent.id}
+              onChange={(change) => setEventId(change.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
+            >
+              {pendingEvents.map((courtEvent) => (
+                <option key={courtEvent.id} value={courtEvent.id}>
+                  {eventDateLabel(courtEvent)} — {courtEvent.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-slate-400 mb-1">Session Date *</label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-400 mb-1">Outcome / Proceeding Type *</label>
+              <label htmlFor="court-outcome-status" className="mb-1 block text-xs font-medium text-slate-300">Appearance status</label>
               <select
-                value={outcomeType}
-                onChange={(e) => setOutcomeType(e.target.value as typeof outcomeType)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono font-semibold"
+                id="court-outcome-status"
+                value={status}
+                onChange={(change) => setStatus(change.target.value as typeof status)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
               >
-                <option value="mention_held">Mention (Directions / Compliance)</option>
-                <option value="hearing_conducted">Hearing (Examination of Witnesses)</option>
-                <option value="ruling_delivered">Interlocutory Ruling</option>
-                <option value="judgment_delivered">Final Judgment Delivery</option>
-                <option value="adjourned">Adjournment by Court / Counsel</option>
-                <option value="directions_given">Directions Given by Court</option>
+                <option value="attended">Attended</option>
+                <option value="adjourned">Adjourned</option>
+                <option value="completed">Concluded</option>
               </select>
             </div>
-
             <div>
-              <label className="block text-slate-400 mb-1">Presiding Judge / Magistrate</label>
+              <label htmlFor="court-next-date" className="mb-1 block text-xs font-medium text-slate-300">Next appearance date (if ordered)</label>
               <input
-                type="text"
-                value={judgeName}
-                onChange={(e) => setJudgeName(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100"
+                id="court-next-date"
+                type="date"
+                value={nextDate}
+                onChange={(change) => setNextDate(change.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-slate-400 mb-1">Summary of Court Orders &amp; Directives *</label>
+            <label htmlFor="court-outcome-text" className="mb-1 block text-xs font-medium text-slate-300">Court result and directions</label>
             <textarea
-              rows={3}
+              id="court-outcome-text"
+              rows={4}
               required
-              value={ordersSummary}
-              onChange={(e) => setOrdersSummary(e.target.value)}
-              placeholder="e.g. Court ordered defendant to file formal witness statements within 14 days. Mention for confirmation on 24th March."
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
+              maxLength={10_000}
+              value={outcome}
+              onChange={(change) => setOutcome(change.target.value)}
+              placeholder="Record the result and exact follow-up directions from the court."
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
             />
           </div>
-        </div>
 
-        {/* Next Date & Calendar Event */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
-          <h3 className="font-mono font-bold text-slate-200 uppercase text-xs flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-amber-400" />
-            <span>2. Next Court Hearing Date (Auto-Schedules in Firm Calendar)</span>
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-slate-400 mb-1">Next Court Date *</label>
+          <div className="rounded-lg border border-slate-700 p-3">
+            <label className="flex items-start gap-2 text-xs text-slate-200">
               <input
-                type="date"
-                required
-                value={nextDate}
-                onChange={(e) => {
-                  setNextDate(e.target.value);
-                  setClientSmsText(
-                    `Dear ${client?.displayName || 'Client'}, your court hearing for matter ${matter.internalReference} has concluded today. Next court date is set for ${e.target.value} for directions/hearing.`
-                  );
-                }}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono font-bold text-amber-400"
+                type="checkbox"
+                checked={hasFilingDirection}
+                onChange={(change) => setHasFilingDirection(change.target.checked)}
+                className="mt-0.5"
               />
-            </div>
-
-            <div>
-              <label className="block text-slate-400 mb-1">Next Event Nature</label>
-              <select
-                value={nextEventType}
-                onChange={(e) => setNextEventType(e.target.value as CalendarEventType)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 font-mono"
-              >
-                <option value="court">Court Mention / Hearing</option>
-                <option value="deadline">Filing Deadline</option>
-                <option value="client_meeting">Pre-Trial Client Briefing</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* Automatic Tasks & Client SMS Notification */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Tasks Generator */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-mono font-bold text-slate-200 uppercase text-xs flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-purple-400" />
-                <span>3. Automated Action Tasks</span>
-              </h3>
-              <button
-                type="button"
-                onClick={handleAddTask}
-                className="text-[11px] text-purple-400 hover:text-purple-300 font-semibold"
-              >
-                + Add Task
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              {tasksToGenerate.map((task, idx) => (
-                <div key={idx} className="flex items-center gap-2">
+              The court issued a filing direction with an official deadline
+            </label>
+            {hasFilingDirection && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="court-official-deadline" className="mb-1 block text-xs text-slate-300">Official deadline</label>
                   <input
-                    type="text"
-                    value={task.title}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setTasksToGenerate((prev) =>
-                        prev.map((t, i) => (i === idx ? { ...t, title: val } : t))
-                      );
-                    }}
-                    placeholder="Task description..."
-                    className="flex-1 px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded text-slate-100 text-xs"
+                    id="court-official-deadline"
+                    type="date"
+                    required={hasFilingDirection}
+                    value={officialDeadline}
+                    onChange={(change) => setOfficialDeadline(change.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
                   />
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTask(idx)}
-                    className="text-rose-400 hover:text-rose-300 p-1"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
                 </div>
-              ))}
-            </div>
+                <div>
+                  <label htmlFor="court-deadline-title" className="mb-1 block text-xs text-slate-300">Required filing</label>
+                  <input
+                    id="court-deadline-title"
+                    required={hasFilingDirection}
+                    maxLength={300}
+                    value={deadlineTitle}
+                    onChange={(change) => setDeadlineTitle(change.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="court-preparation-task" className="mb-1 block text-xs text-slate-300">Preparation task title (optional)</label>
+                  <input
+                    id="court-preparation-task"
+                    maxLength={300}
+                    value={taskTitle}
+                    onChange={(change) => setTaskTitle(change.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-400">The server creates the task for the court event’s assigned advocate and keeps the official date separate from its internal target.</p>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* SMS Notification */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-            <h3 className="font-mono font-bold text-slate-200 uppercase text-xs flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-              <span>4. Africa's Talking SMS Dispatch to Client</span>
-            </h3>
-
-            <div>
-              <span className="text-slate-400 text-[11px] block mb-1">
-                Recipient: {client?.displayName} ({client?.phone || '+254 7...'})
-              </span>
-              <textarea
-                rows={3}
-                value={clientSmsText}
-                onChange={(e) => setClientSmsText(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 text-xs font-mono"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Submit */}
-        <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="px-6 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-xl shadow flex items-center gap-2 transition"
+            disabled={saving}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Send className="w-4 h-4" />
-            <span>Propagate Orders &amp; Dispatch SMS Update</span>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Gavel className="h-4 w-4" aria-hidden="true" />}
+            {saving ? 'Saving outcome…' : 'Save court outcome'}
+          </button>
+        </form>
+      )}
+
+      {canRecord && pendingEvents.length === 0 && (
+        <div className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+          <p className="text-sm font-medium text-slate-200">No unrecorded court diary entry is available.</p>
+          <p className="mt-1 text-xs text-slate-400">Create or review a real court appearance in the calendar before recording its outcome.</p>
+          <button
+            type="button"
+            onClick={() => setActiveWorkspace('calendar')}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-600 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+          >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+            Open court calendar
           </button>
         </div>
-      </form>
-    </div>
+      )}
+
+      {recordedEvents.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Recorded outcomes</h3>
+          {recordedEvents.map((courtEvent) => (
+            <article key={courtEvent.id} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
+              <p className="text-xs font-medium text-slate-200">{eventDateLabel(courtEvent)} — {courtEvent.title}</p>
+              <p className="mt-1 whitespace-pre-wrap text-xs text-slate-400">{courtEvent.courtOutcome}</p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {!runtimeConfig.enableDemoMode && pendingEvents.length === 0 && courtEvents.length === 0 && canRecord && (
+        <p className="text-[11px] text-slate-500">Only server-loaded court diary entries appear here.</p>
+      )}
+    </section>
   );
 };

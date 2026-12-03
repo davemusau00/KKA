@@ -40,11 +40,13 @@ export const MobileQuickActionsMenu: React.FC = () => {
 
   const [selectedMatterId, setSelectedMatterId] = useState<string>(matters[0]?.id || '');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [courtOutcomeError, setCourtOutcomeError] = useState<string | null>(null);
+  const [savingCourtOutcome, setSavingCourtOutcome] = useState(false);
 
   // Form states
   // 1. Court Outcome
   const [courtEventId, setCourtEventId] = useState<string>('');
-  const [courtStatus, setCourtStatus] = useState<'conducted' | 'adjourned' | 'mention_held' | 'judgment_delivered'>('conducted');
+  const [courtStatus, setCourtStatus] = useState<'attended' | 'adjourned' | 'completed'>('attended');
   const [courtOutcomeNotes, setCourtOutcomeNotes] = useState('');
   const [nextHearingDate, setNextHearingDate] = useState('');
 
@@ -85,17 +87,29 @@ export const MobileQuickActionsMenu: React.FC = () => {
   const handleSaveCourtOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMatterId) return;
-    let persisted = false;
-    if (courtEventId) {
+    setCourtOutcomeError(null);
+    if (!courtEventId) {
+      setCourtOutcomeError('Select a scheduled court event before recording its outcome.');
+      return;
+    }
+    setSavingCourtOutcome(true);
+    try {
       const result = await recordCourtOutcome(
         courtEventId,
-        courtStatus === 'conducted' ? 'completed' : 'adjourned',
+        courtStatus,
         courtOutcomeNotes,
         nextHearingDate || undefined
       );
-      persisted = result.success;
+      if (!result.success) {
+        setCourtOutcomeError(result.error || 'The court outcome was not saved.');
+        return;
+      }
+      showSuccess(result.replayed ? 'Existing saved court outcome retrieved.' : 'Court outcome saved.');
+    } catch (error) {
+      setCourtOutcomeError(error instanceof Error ? error.message : 'The court outcome was not saved.');
+    } finally {
+      setSavingCourtOutcome(false);
     }
-    if (persisted) showSuccess('Court outcome recorded.');
   };
 
   const handleSaveCaseNote = (e: React.FormEvent) => {
@@ -318,17 +332,17 @@ export const MobileQuickActionsMenu: React.FC = () => {
                   {/* 1. Court Outcome Form */}
                   {activeModal === 'court_outcome' && (
                     <form onSubmit={handleSaveCourtOutcome} className="space-y-3">
+                      {courtOutcomeError && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{courtOutcomeError}</p>}
                       <div>
                         <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Hearing / Event Type</label>
                         <select
                           value={courtStatus}
-                          onChange={(e) => setCourtStatus(e.target.value as any)}
+                          onChange={(e) => setCourtStatus(e.target.value as typeof courtStatus)}
                           className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none focus:border-amber-500"
                         >
-                          <option value="conducted">Hearing Conducted</option>
-                          <option value="mention_held">Mention Held</option>
+                          <option value="attended">Appearance Attended</option>
                           <option value="adjourned">Adjourned</option>
-                          <option value="judgment_delivered">Judgment Delivered</option>
+                          <option value="completed">Concluded</option>
                         </select>
                       </div>
 
@@ -356,9 +370,10 @@ export const MobileQuickActionsMenu: React.FC = () => {
 
                       <button
                         type="submit"
+                        disabled={savingCourtOutcome}
                         className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold shadow-sm transition"
                       >
-                        Save Court Outcome
+                        {savingCourtOutcome ? 'Saving…' : 'Save Court Outcome'}
                       </button>
                     </form>
                   )}

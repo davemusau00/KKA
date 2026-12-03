@@ -54,25 +54,43 @@ test("court outcome persists its derived event, deadline, task, matter action, a
   assert.equal(auditTransaction, tx);
 });
 
-test("court outcome retry returns the canonical outcome without creating duplicate downstream records", async () => {
+test("court outcome retry returns the saved linked records without creating duplicates", async () => {
   let transactions = 0;
-  const canonical = { id: "outcome-1", eventId: "court-1", nextEventId: "court-2" };
+  const canonical = {
+    id: "outcome-1", eventId: "court-1", nextEventId: "court-2", deadlineId: "deadline-1",
+    deadlineEventId: "deadline-event-1", taskId: "task-1", outcome: "Adjourned with directions."
+  };
+  const records = new Map<string, any>([
+    ["court-1", { ...courtEvent, status: "ADJOURNED", outcomeRecord: canonical, participants: [], documents: [] }],
+    ["court-2", { ...courtEvent, id: "court-2", status: "SCHEDULED" }],
+    ["deadline-event-1", { ...courtEvent, id: "deadline-event-1", eventType: "DEADLINE", editPolicy: "LOCKED" }],
+    ["deadline-1", { id: "deadline-1", matterId: "matter-1", title: "File submissions" }],
+    ["task-1", { id: "task-1", matterId: "matter-1", title: "Prepare submissions", dependencies: [] }],
+  ]);
   const service = new CalendarService({
     client: {
       user: { findFirst: async () => ({ id: "actor-1", firmId: "firm-1", status: "ACTIVE", email: "actor@example.test", fullName: "Actor", homeBranchId: null, roles: [] }) },
-      calendarEvent: { findFirst: async () => courtEvent },
+      calendarEvent: { findFirst: async ({ where }: any) => records.get(where.id) ?? null },
       courtOutcomeRecord: { findUnique: async () => canonical },
+      deadline: { findFirst: async ({ where }: any) => records.get(where.id) ?? null },
+      task: { findFirst: async ({ where }: any) => records.get(where.id) ?? null },
       $transaction: async () => { transactions += 1; throw new Error("must not run"); }
     }
   } as any, {} as any, {} as any, { canViewMatter: async () => true } as any);
 
   const result = await service.completeFromCourtOutcome("firm-1", "actor-1", "court-1", { status: "ADJOURNED", outcome: "Adjourned." });
-  assert.deepEqual(result, { outcome: canonical, replayed: true });
+  assert.equal(result.outcome.id, canonical.id);
+  assert.equal(result.replayed, true);
+  assert.equal(result.event?.id, "court-1");
+  assert.equal(result.nextEvent?.id, "court-2");
+  assert.equal(result.deadline?.id, "deadline-1");
+  assert.equal(result.deadlineEvent?.id, "deadline-event-1");
+  assert.equal(result.task?.id, "task-1");
   assert.equal(transactions, 0);
 });
 
 test("court outcome concurrent uniqueness race returns the canonical record after its transaction rolls back", async () => {
-  const canonical = { id: "outcome-1", eventId: "court-1", nextEventId: "court-2" };
+  const canonical = { id: "outcome-1", eventId: "court-1" };
   let reads = 0;
   const service = new CalendarService({
     client: {
@@ -84,7 +102,9 @@ test("court outcome concurrent uniqueness race returns the canonical record afte
   } as any, {} as any, {} as any, { canViewMatter: async () => true } as any);
 
   const result = await service.completeFromCourtOutcome("firm-1", "actor-1", "court-1", { status: "ADJOURNED", outcome: "Adjourned." });
-  assert.deepEqual(result, { outcome: canonical, replayed: true });
+  assert.equal(result.outcome.id, canonical.id);
+  assert.equal(result.replayed, true);
+  assert.equal(result.event?.id, courtEvent.id);
 });
 
 test("court outcome rejects a restricted matter before starting a transaction", async () => {

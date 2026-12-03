@@ -218,7 +218,39 @@ export class CalendarService {
     if (event.eventType !== "COURT") throw new BadRequestException("Court outcome applies only to court events");
 
     const prior = await this.prisma.client.courtOutcomeRecord.findUnique({ where: { eventId } });
-    if (prior) return { outcome: prior, replayed: true };
+    const replayRecordedOutcome = async (outcome: NonNullable<typeof prior>) => {
+      const [savedEvent, nextEvent, deadline, deadlineEvent, task] = await Promise.all([
+        this.prisma.client.calendarEvent.findFirst({
+          where: { id: eventId, firmId },
+          include: {
+            participants: true,
+            outcomeRecord: true,
+            documents: { include: { document: { select: { id: true, title: true, documentType: true } } } }
+          }
+        }),
+        outcome.nextEventId
+          ? this.prisma.client.calendarEvent.findFirst({ where: { id: outcome.nextEventId, firmId } })
+          : Promise.resolve(null),
+        outcome.deadlineId && event.matterId
+          ? this.prisma.client.deadline.findFirst({ where: { id: outcome.deadlineId, matterId: event.matterId } })
+          : Promise.resolve(null),
+        outcome.deadlineEventId
+          ? this.prisma.client.calendarEvent.findFirst({ where: { id: outcome.deadlineEventId, firmId } })
+          : Promise.resolve(null),
+        outcome.taskId && event.matterId
+          ? this.prisma.client.task.findFirst({ where: { id: outcome.taskId, matterId: event.matterId }, include: { dependencies: true } })
+          : Promise.resolve(null)
+      ]);
+
+      if (!savedEvent) throw new NotFoundException("Court event not found");
+      if (outcome.nextEventId && !nextEvent) throw new BadRequestException("Recorded court outcome is missing its next court event");
+      if (outcome.deadlineId && !deadline) throw new BadRequestException("Recorded court outcome is missing its official deadline");
+      if (outcome.deadlineEventId && !deadlineEvent) throw new BadRequestException("Recorded court outcome is missing its deadline calendar event");
+      if (outcome.taskId && !task) throw new BadRequestException("Recorded court outcome is missing its preparation task");
+
+      return { outcome, event: savedEvent, nextEvent, deadline, deadlineEvent, task, replayed: true };
+    };
+    if (prior) return replayRecordedOutcome(prior);
 
     if (input.deadline && !event.matterId) {
       throw new BadRequestException("A court-directed deadline requires a matter-linked court event");
@@ -377,7 +409,7 @@ export class CalendarService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const canonical = await this.prisma.client.courtOutcomeRecord.findUnique({ where: { eventId } });
-        if (canonical) return { outcome: canonical, replayed: true };
+        if (canonical) return replayRecordedOutcome(canonical);
       }
       throw error;
     }

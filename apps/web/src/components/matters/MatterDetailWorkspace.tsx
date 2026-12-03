@@ -118,6 +118,8 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
   const [courtOutcomeText, setCourtOutcomeText] = useState('');
   const [courtStatusChoice, setCourtStatusChoice] = useState<'attended' | 'adjourned' | 'completed'>('attended');
   const [nextCourtDateInput, setNextCourtDateInput] = useState('');
+  const [courtOutcomeError, setCourtOutcomeError] = useState<string | null>(null);
+  const [courtOutcomeSaving, setCourtOutcomeSaving] = useState(false);
 
   // Matter chat message input
   const [chatText, setChatText] = useState('');
@@ -198,10 +200,22 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
   const handleSaveCourtOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCourtEvent) return;
-    const result = await recordCourtOutcome(selectedCourtEvent.id, courtStatusChoice, courtOutcomeText, nextCourtDateInput || undefined);
-    if (!result.success) return;
-    setSelectedCourtEvent(null);
-    setCourtOutcomeText('');
+    setCourtOutcomeError(null);
+    setCourtOutcomeSaving(true);
+    try {
+      const result = await recordCourtOutcome(selectedCourtEvent.id, courtStatusChoice, courtOutcomeText, nextCourtDateInput || undefined);
+      if (!result.success) {
+        setCourtOutcomeError(result.error || 'The court outcome was not saved.');
+        return;
+      }
+      setSelectedCourtEvent(null);
+      setCourtOutcomeText('');
+      setNextCourtDateInput('');
+    } catch (error) {
+      setCourtOutcomeError(error instanceof Error ? error.message : 'The court outcome was not saved.');
+    } finally {
+      setCourtOutcomeSaving(false);
+    }
   };
 
   const handleAcknowledgeHandoff = async (handoffId: string) => {
@@ -1028,17 +1042,21 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => {
-                          setSelectedCourtEvent(evt);
-                          setCourtOutcomeText(evt.courtOutcome || '');
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition"
-                      >
-                        Record Court Outcome
-                      </button>
-                    </div>
+                    {evt.eventType === 'court' && !evt.courtOutcome && evt.courtStatus !== 'cancelled' && hasUserPermission('calendar.manage') && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCourtOutcomeError(null);
+                            setSelectedCourtEvent(evt);
+                            setCourtOutcomeText('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition"
+                        >
+                          Record Court Outcome
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -1055,7 +1073,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                     <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Appearance Result / Status</label>
                     <select
                       value={courtStatusChoice}
-                      onChange={(e) => setCourtStatusChoice(e.target.value as any)}
+                      onChange={(e) => setCourtStatusChoice(e.target.value as typeof courtStatusChoice)}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-200 outline-none focus:border-amber-500"
                     >
                       <option value="attended">Attended &amp; Proceedings Recorded</option>
@@ -1063,6 +1081,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                       <option value="completed">Concluded / Ruling Reserved</option>
                     </select>
                   </div>
+                  {courtOutcomeError && <p role="alert" className="rounded-lg bg-rose-950/40 p-2 text-rose-300">{courtOutcomeError}</p>}
                   <div>
                     <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Judge Orders &amp; Outcome Notes</label>
                     <textarea
@@ -1090,15 +1109,17 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                     <button
                       type="button"
                       onClick={() => setSelectedCourtEvent(null)}
+                      disabled={courtOutcomeSaving}
                       className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
+                      disabled={courtOutcomeSaving}
                       className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium shadow-sm transition"
                     >
-                      Save Outcome
+                      {courtOutcomeSaving ? 'Saving…' : 'Save Outcome'}
                     </button>
                   </div>
                 </form>
