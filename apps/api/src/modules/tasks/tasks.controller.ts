@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { CreateTaskSchema, UpdateTaskSchema, UpdateTaskStatusSchema } from "@kka/contracts";
-import { CurrentUser, RequirePermissions } from "../../platform/auth/decorators";
+import { CurrentUser, RequireAnyPermissions, RequirePermissions } from "../../platform/auth/decorators";
 import type { RequestUser } from "../../platform/auth/auth.types";
 import { TasksService } from "./tasks.service";
 
@@ -19,6 +19,12 @@ export class TasksController {
     return this.tasks.list(user.firmId, { matterId, assignedToId, status }, user);
   }
 
+  @Get(":id")
+  @RequirePermissions("task.view")
+  get(@CurrentUser() user: RequestUser, @Param("id") id: string) {
+    return this.tasks.get(user.firmId, id, user);
+  }
+
   @Post()
   @RequirePermissions("task.create")
   create(@CurrentUser() user: RequestUser, @Body() body: unknown) {
@@ -26,7 +32,7 @@ export class TasksController {
   }
 
   @Post(":id/status")
-  @RequirePermissions("task.edit")
+  @RequireAnyPermissions("task.edit", "task.complete")
   status(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
     return this.tasks.setStatus(user.firmId, user.id, id, UpdateTaskStatusSchema.parse(body));
   }

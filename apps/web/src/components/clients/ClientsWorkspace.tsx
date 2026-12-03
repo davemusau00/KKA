@@ -28,7 +28,6 @@ export const ClientsWorkspace: React.FC = () => {
     clients,
     intakes,
     matters,
-    createClient,
     updateClient,
     setSelectedMatterId,
     setActiveWorkspace,
@@ -38,7 +37,6 @@ export const ClientsWorkspace: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'clients' | 'intake' | 'directory' | 'client_portal'>('intake');
   const [selectedPortalClientId, setSelectedPortalClientId] = useState<string>('');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [showNewClientModal, setShowNewClientModal] = useState(false);
 
   useEffect(() => {
     const applyDetailRoute = () => {
@@ -65,13 +63,6 @@ export const ClientsWorkspace: React.FC = () => {
     navigateToResource({ workspace: 'clients' });
   };
 
-  // New Client Form State
-  const [newClientName, setNewClientName] = useState('');
-  const [newClientType, setNewClientType] = useState<'person' | 'organization'>('person');
-  const [newClientPhone, setNewClientPhone] = useState('+254 7');
-  const [newClientEmail, setNewClientEmail] = useState('');
-  const [newClientIdNumber, setNewClientIdNumber] = useState('');
-
   const filteredClients = clients.filter((c) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -90,29 +81,6 @@ export const ClientsWorkspace: React.FC = () => {
       i.briefDescription.toLowerCase().includes(q)
     );
   });
-
-  const handleCreateClientSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newClientName.trim()) return;
-
-    createClient({
-      clientType: newClientType,
-      displayName: newClientName,
-      phone: newClientPhone,
-      email: newClientEmail || `${newClientName.toLowerCase().replace(/\s+/g, '.')}@client.ke`,
-      idNumber: newClientIdNumber || 'A/C PENDING',
-      physicalAddress: 'Nairobi, Kenya',
-      preferredContactMethod: 'phone',
-      status: 'active',
-      notes: 'Onboarded via Clients Directory',
-    });
-
-    setShowNewClientModal(false);
-    setNewClientName('');
-    setNewClientPhone('+254 7');
-    setNewClientEmail('');
-    setNewClientIdNumber('');
-  };
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto w-full text-xs">
@@ -134,11 +102,11 @@ export const ClientsWorkspace: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setShowNewClientModal(true)}
+            onClick={() => setActiveTab('intake')}
             className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold flex items-center gap-1.5 shadow-md transition"
           >
             <Plus className="w-4 h-4" />
-            <span>New Client Onboarding</span>
+            <span>Start Client Intake</span>
           </button>
         </div>
       </div>
@@ -340,98 +308,6 @@ export const ClientsWorkspace: React.FC = () => {
       {/* TAB 4: CLIENT SELF-SERVICE PORTAL */}
       {activeTab === 'client_portal' && (
         <ClientPortalView initialClientId={selectedPortalClientId || clients[0]?.id} />
-      )}
-
-      {/* MODAL: ONBOARD NEW CLIENT */}
-      {showNewClientModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <form onSubmit={handleCreateClientSubmit} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 rounded-2xl w-full max-w-lg space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="font-serif font-bold text-base text-slate-900 dark:text-slate-100">
-                Register New Client Profile
-              </h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-100 dark:bg-slate-800 text-amber-800 dark:text-amber-400 border border-amber-200 dark:border-transparent">
-                KYC &amp; Onboarding
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1">Client Classification</label>
-                <select
-                  value={newClientType}
-                  onChange={(e) => setNewClientType(e.target.value as any)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none"
-                >
-                  <option value="person">Individual (Natural Person)</option>
-                  <option value="organization">Corporate / Entity</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-700 dark:text-slate-300 mb-1">National ID / Reg No</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 24891230"
-                  value={newClientIdNumber}
-                  onChange={(e) => setNewClientIdNumber(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none font-mono"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-slate-300 mb-1">Full Name / Legal Entity Name</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. David Mutiso Kilonzo"
-                value={newClientName}
-                onChange={(e) => setNewClientName(e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-slate-300 mb-1">Primary Phone (M-Pesa / SMS)</label>
-                <input
-                  type="text"
-                  required
-                  value={newClientPhone}
-                  onChange={(e) => setNewClientPhone(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none font-mono"
-                />
-              </div>
-              <div>
-                <label className="block text-slate-300 mb-1">Email Address</label>
-                <input
-                  type="email"
-                  placeholder="e.g. client@gmail.com"
-                  value={newClientEmail}
-                  onChange={(e) => setNewClientEmail(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setShowNewClientModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-slate-400 hover:text-slate-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold shadow"
-              >
-                Create Client File
-              </button>
-            </div>
-          </form>
-        </div>
       )}
 
       {/* Focused Client Detail Modal for URL Deep-Linking */}

@@ -81,6 +81,17 @@ export const CreateClientSchema = z.object({
   notes: z.string().max(5000).optional()
 });
 
+export const IntakePartySchema = z.object({
+  name: z.string().min(2).max(250),
+  role: z.string().min(2).max(100),
+  idOrRegNumber: z.string().max(100).optional(),
+  phone: z.string().max(50).optional(),
+  email: z.string().email().optional(),
+  insuranceCompany: z.string().max(250).optional(),
+  policyOrClaimNumber: z.string().max(100).optional(),
+  notes: z.string().max(3000).optional()
+});
+
 export const CreateIntakeSchema = z.object({
   source: z.string().max(250).optional(),
   referrerName: z.string().max(250).optional(),
@@ -93,18 +104,8 @@ export const CreateIntakeSchema = z.object({
   briefDescription: z.string().min(3).max(10000),
   practiceArea: z.string().min(2).max(120),
   matterType: z.string().max(200).optional(),
-  assignedOwnerId: z.string().optional()
-});
-
-export const IntakePartySchema = z.object({
-  name: z.string().min(2).max(250),
-  role: z.string().min(2).max(100),
-  idOrRegNumber: z.string().max(100).optional(),
-  phone: z.string().max(50).optional(),
-  email: z.string().email().optional(),
-  insuranceCompany: z.string().max(250).optional(),
-  policyOrClaimNumber: z.string().max(100).optional(),
-  notes: z.string().max(3000).optional()
+  assignedOwnerId: z.string().optional(),
+  parties: z.array(IntakePartySchema).max(50).optional()
 });
 
 export const ConvertIntakeSchema = z.object({
@@ -138,8 +139,22 @@ export const CreateMatterSchema = z.object({
   nextAction: z.string().max(1000).optional()
 });
 
+export const MatterUpdateSchema = z.object({
+  title: z.string().min(2).max(300).optional(),
+  responsibleBranchId: z.string().min(1).optional(),
+  supervisingUserId: z.string().min(1).optional(),
+  currentStageOwnerId: z.string().min(1).nullable().optional(),
+  courtClerkId: z.string().min(1).nullable().optional(),
+  financeContactId: z.string().min(1).nullable().optional(),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
+  summary: z.string().max(10000).nullable().optional(),
+  nextAction: z.string().max(1500).nullable().optional(),
+  expectedUpdatedAt: z.string().datetime().optional()
+}).strict();
+
 export const StageTransitionSchema = z.object({
   toStageNumber: z.number().int().positive(),
+  expectedCurrentStageId: z.number().int().positive().optional(),
   newOwnerUserId: z.string(),
   handoffNotes: z.string().min(3).max(5000),
   criticalNextAction: z.string().max(1500).optional(),

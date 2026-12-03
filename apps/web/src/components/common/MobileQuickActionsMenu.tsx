@@ -56,6 +56,7 @@ export const MobileQuickActionsMenu: React.FC = () => {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('');
   const [taskPriority, setTaskPriority] = useState<'medium' | 'high' | 'critical'>('high');
+  const [isTaskSaving, setIsTaskSaving] = useState(false);
 
   // 4. Receipt Photo
   const [receiptVendor, setReceiptVendor] = useState('');
@@ -110,10 +111,11 @@ export const MobileQuickActionsMenu: React.FC = () => {
     showSuccess('Field case note saved to matter file!');
   };
 
-  const handleSaveTask = (e: React.FormEvent) => {
+  const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taskTitle) return;
-    createTask({
+    if (!taskTitle || isTaskSaving) return;
+    setIsTaskSaving(true);
+    const saved = await createTask({
       matterId: selectedMatterId,
       title: taskTitle,
       description: 'Captured via Mobile Quick-Actions in Field',
@@ -123,7 +125,8 @@ export const MobileQuickActionsMenu: React.FC = () => {
       priority: taskPriority,
       dueAt: taskDueDate ? new Date(taskDueDate).toISOString() : new Date(Date.now() + 86400000 * 2).toISOString(),
     });
-    showSuccess('Task created from field!');
+    setIsTaskSaving(false);
+    if (saved) showSuccess('Task created from field!');
   };
 
   const handleSaveReceipt = (e: React.FormEvent) => {
@@ -437,9 +440,10 @@ export const MobileQuickActionsMenu: React.FC = () => {
 
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm transition"
+                        disabled={isTaskSaving}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm transition disabled:cursor-wait disabled:opacity-60"
                       >
-                        Create Field Task
+                        {isTaskSaving ? 'Saving…' : 'Create Field Task'}
                       </button>
                     </form>
                   )}

@@ -15,9 +15,14 @@ test("matter communication lists include the shared record-access predicate and 
   } } as any, {} as any, {} as any, { matterWhere: async () => scope } as any, {} as any);
   await service.listChannels(user);
   await service.messages(user, "channel-1");
-  const matterBranch = channelsWhere.OR[2].matter.AND;
-  assert.deepEqual(matterBranch[0], scope);
-  assert.equal(matterBranch[1].OR.length, 3);
+  assert.equal(channelsWhere.firmId, user.firmId);
+  assert.equal(channelsWhere.OR.length, 3);
+  assert.deepEqual(channelsWhere.OR[2].matter, scope);
+  assert.deepEqual(channelsWhere.OR[2].OR, [
+    { private: false },
+    { memberships: { some: { userId: user.id } } },
+    { matter: { assignments: { some: { userId: user.id, endsAt: null } } } }
+  ]);
 });
 
 test("restricted matter channels cannot send or join realtime before message creation or room access", async () => {

@@ -44,6 +44,7 @@ export const SubmissionsWorkspace: React.FC<Props> = ({ matter }) => {
   const [judgmentDeadlineOrdered, setJudgmentDeadlineOrdered] = useState(false);
   const [generalNotes, setGeneralNotes] = useState('');
   const [taskCreated, setTaskCreated] = useState(false);
+  const [isTaskSaving, setIsTaskSaving] = useState(false);
 
   const stageTasks = tasks.filter(
     (t) => t.matterId === matter.id && t.stageId === 15
@@ -76,8 +77,10 @@ export const SubmissionsWorkspace: React.FC<Props> = ({ matter }) => {
     }
   };
 
-  const handleCreateSubmissionsTask = () => {
-    createTask({
+  const handleCreateSubmissionsTask = async () => {
+    if (isTaskSaving || taskCreated) return;
+    setIsTaskSaving(true);
+    const saved = await createTask({
       title: 'File Written Submissions — Stage 15',
       description: `Prepare and file written submissions for ${matter.internalReference}. Notes: ${generalNotes}`,
       matterId: matter.id,
@@ -88,7 +91,8 @@ export const SubmissionsWorkspace: React.FC<Props> = ({ matter }) => {
       status: 'todo',
       dueAt: new Date(Date.now() + 14 * 86400000).toISOString(),
     });
-    setTaskCreated(true);
+    setIsTaskSaving(false);
+    if (saved) setTaskCreated(true);
   };
 
   return (
@@ -266,10 +270,11 @@ export const SubmissionsWorkspace: React.FC<Props> = ({ matter }) => {
           <button
             type="button"
             onClick={handleCreateSubmissionsTask}
+            disabled={isTaskSaving || taskCreated}
             className="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-600 text-white font-semibold text-xs transition flex items-center gap-1.5"
           >
             <Send className="w-4 h-4" />
-            Create Submissions Task
+            {isTaskSaving ? 'Saving…' : taskCreated ? 'Task Created' : 'Create Submissions Task'}
           </button>
           {taskCreated && (
             <span className="flex items-center gap-1 text-emerald-400 text-xs">

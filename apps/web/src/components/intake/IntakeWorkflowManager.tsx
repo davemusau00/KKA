@@ -28,21 +28,32 @@ import {
   Scale,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { IntakeLead, IntakePartyInput, ConflictCheckRecord, IntakeKycRetainer } from '../../types';
+import { IntakeLead, IntakePartyInput, IntakeKycRetainer } from '../../types';
+
+function isReadyForMatterConversion(intake: IntakeLead): boolean {
+  const conflictCleared = ['clear', 'overridden_approved'].includes(intake.conflictCheck?.status ?? '');
+  const kyc = intake.kycRetainer;
+  return conflictCleared
+    && Boolean(kyc?.idVerified && kyc.warrantToActSigned && kyc.retainerAgreementSigned && kyc.termsAccepted)
+    && kyc?.partnerApproval === 'approved';
+}
 
 export const IntakeWorkflowManager: React.FC = () => {
   const {
     intakes,
     createIntakeLead,
-    updateIntakeLead,
     runConflictSearch,
     recordConflictClearance,
     updateIntakeKycRetainer,
+    setIntakePartnerApproval,
+    declineIntake,
     convertIntakeWithWorkflow,
     setSelectedMatterId,
     setActiveWorkspace,
     currentUser,
     users,
+    branches,
+    hasUserPermission,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,13 +80,13 @@ export const IntakeWorkflowManager: React.FC = () => {
     potentialParties: IntakePartyInput[];
   }>({
     clientName: '',
-    phone: '+254 7',
+    phone: '',
     email: '',
     nationalId: '',
-    incidentDate: new Date().toISOString().slice(0, 10),
-    incidentLocation: 'Nairobi Area',
+    incidentDate: '',
+    incidentLocation: '',
     practiceArea: 'Personal Injury',
-    source: 'Direct Referral',
+    source: '',
     briefDescription: '',
     potentialParties: [],
   });
@@ -94,13 +105,20 @@ export const IntakeWorkflowManager: React.FC = () => {
 
   // Conflict Review Form State
   const [clearanceNotes, setClearanceNotes] = useState('');
-  const [overrideApproved, setOverrideApproved] = useState(false);
+  const [partnerDecisionNotes, setPartnerDecisionNotes] = useState('');
+  const [declineReason, setDeclineReason] = useState('');
+  const [showDeclineEditor, setShowDeclineEditor] = useState(false);
+  const [kycDraft, setKycDraft] = useState<IntakeKycRetainer | null>(null);
+  const [pendingAction, setPendingAction] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   // Conversion Staffing Options
-  const [convertSupervisingId, setConvertSupervisingId] = useState('usr-partner');
-  const [convertStageOwnerId, setConvertStageOwnerId] = useState(currentUser.id);
-  const [convertClerkId, setConvertClerkId] = useState('usr-clerk');
-  const [convertFinanceId, setConvertFinanceId] = useState('usr-finance');
+  const [convertSupervisingId, setConvertSupervisingId] = useState('');
+  const [convertStageOwnerId, setConvertStageOwnerId] = useState('');
+  const [convertClerkId, setConvertClerkId] = useState('');
+  const [convertFinanceId, setConvertFinanceId] = useState('');
+  const [convertOriginatingBranchId, setConvertOriginatingBranchId] = useState('');
+  const [convertResponsibleBranchId, setConvertResponsibleBranchId] = useState('');
   const [convertInitialAction, setConvertInitialAction] = useState('Execute Warrant to Act & dispatch clerk for certified police abstract.');
 
   const filteredIntakes = intakes.filter((lead) => {
@@ -114,6 +132,22 @@ export const IntakeWorkflowManager: React.FC = () => {
       (lead.nationalId && lead.nationalId.includes(q))
     );
   });
+
+  const openKycChecklist = (intake: IntakeLead) => {
+    setActionError('');
+    setKycDraft(intake.kycRetainer ?? {
+      idDocumentType: 'National ID',
+      idNumber: intake.nationalId ?? '',
+      idVerified: false,
+      kycDocuments: [],
+      warrantToActSigned: false,
+      retainerAgreementSigned: false,
+      retainerDepositPaid: false,
+      termsAccepted: false,
+      partnerApproval: 'pending',
+    });
+    setShowKycRetainerModal(true);
+  };
 
   const handleAddPotentialParty = () => {
     if (!partyForm.name.trim()) return;
@@ -144,127 +178,175 @@ export const IntakeWorkflowManager: React.FC = () => {
     }));
   };
 
-  const handleCreateIntakeSubmit = (e: React.FormEvent) => {
+  const handleCreateIntakeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.clientName.trim()) return;
-
-    const newLead = createIntakeLead({
-      clientName: formData.clientName,
-      phone: formData.phone,
-      email: formData.email || `${formData.clientName.toLowerCase().replace(/\s+/g, '.')}@client.ke`,
-      nationalId: formData.nationalId,
-      incidentDate: formData.incidentDate,
-      incidentLocation: formData.incidentLocation,
-      practiceArea: formData.practiceArea,
-      source: formData.source,
-      briefDescription: formData.briefDescription,
-      assignedIntakeOwnerId: currentUser.id,
-      potentialParties: formData.potentialParties,
-      kycRetainer: {
-        idDocumentType: 'National ID',
-        idNumber: formData.nationalId,
-        idVerified: false,
-        kycDocuments: [],
-        warrantToActSigned: false,
-        retainerAgreementSigned: false,
-        retainerAgreedAmount: 50000,
-        retainerDepositPaid: false,
-        termsAccepted: false,
-        partnerApproval: 'pending',
-      },
-    });
-
-    setShowNewIntakeModal(false);
-    setSelectedIntake(newLead);
-    // Reset form
-    setFormData({
-      clientName: '',
-      phone: '+254 7',
-      email: '',
-      nationalId: '',
-      incidentDate: new Date().toISOString().slice(0, 10),
-      incidentLocation: 'Nairobi Area',
-      practiceArea: 'Personal Injury',
-      source: 'Direct Referral',
-      briefDescription: '',
-      potentialParties: [],
-    });
-  };
-
-  const handleRunLiveConflict = (intake: IntakeLead) => {
-    const candidateParties: IntakePartyInput[] = [
-      {
-        id: 'client-search',
-        name: intake.clientName,
-        role: 'plaintiff',
-        idOrRegNumber: intake.nationalId,
-        phone: intake.phone,
-      },
-      ...(intake.potentialParties || []),
-    ];
-    const check = runConflictSearch(intake.id, undefined, candidateParties);
-    setSelectedIntake({ ...intake, conflictCheck: check });
-    setShowConflictModal(true);
-  };
-
-  const handleClearConflict = (status: 'clear' | 'overridden_approved') => {
-    if (!selectedIntake) return;
-    recordConflictClearance(selectedIntake.id, status, clearanceNotes, currentUser.id);
-    updateIntakeLead(selectedIntake.id, {
-      disposition: status === 'clear' ? 'conflict_cleared' : 'conflict_cleared',
-    });
-    setSelectedIntake((prev) =>
-      prev
-        ? {
-            ...prev,
-            disposition: 'conflict_cleared',
-            conflictCheck: {
-              ...(prev.conflictCheck || {
-                id: `conf-${Date.now()}`,
-                checkedByUserId: currentUser.id,
-                checkedAt: new Date().toISOString(),
-                partiesSearched: [prev.clientName],
-                matchesFound: [],
-              }),
-              status,
-              clearanceNotes,
-              clearedByPartnerId: currentUser.id,
-              clearedAt: new Date().toISOString(),
-            },
-          }
-        : null
-    );
-    setShowConflictModal(false);
-    setClearanceNotes('');
-  };
-
-  const handleDeclineIntake = (intakeId: string, reason: string) => {
-    updateIntakeLead(intakeId, {
-      disposition: 'declined',
-      notes: `Declined on ${new Date().toISOString().slice(0, 10)}: ${reason}`,
-    });
-    if (selectedIntake?.id === intakeId) {
-      setSelectedIntake((prev) => (prev ? { ...prev, disposition: 'declined' } : null));
+    setActionError('');
+    setPendingAction(true);
+    try {
+      const newLead = await createIntakeLead({
+        clientName: formData.clientName.trim(),
+        phone: formData.phone.trim(),
+        ...(formData.email.trim() ? { email: formData.email.trim() } : {}),
+        ...(formData.nationalId.trim() ? { nationalId: formData.nationalId.trim() } : {}),
+        ...(formData.incidentDate ? { incidentDate: formData.incidentDate } : {}),
+        ...(formData.incidentLocation.trim() ? { incidentLocation: formData.incidentLocation.trim() } : {}),
+        practiceArea: formData.practiceArea,
+        ...(formData.source.trim() ? { source: formData.source.trim() } : {}),
+        briefDescription: formData.briefDescription.trim(),
+        assignedIntakeOwnerId: currentUser.id,
+        potentialParties: formData.potentialParties,
+      });
+      setShowNewIntakeModal(false);
+      setSelectedIntake(newLead);
+      setFormData({
+        clientName: '', phone: '', email: '', nationalId: '', incidentDate: '', incidentLocation: '',
+        practiceArea: 'Personal Injury', source: '', briefDescription: '', potentialParties: [],
+      });
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The intake could not be saved. Check the connection and try again.');
+    } finally {
+      setPendingAction(false);
     }
   };
 
-  const handleConvertWithWorkflowAction = () => {
+  const handleRunLiveConflict = async (intake: IntakeLead) => {
+    setActionError('');
+    setPendingAction(true);
+    try {
+      const check = await runConflictSearch(intake.id);
+      const latest = intakes.find((item) => item.id === intake.id) ?? intake;
+      setSelectedIntake({ ...latest, conflictCheck: check, disposition: check.status === 'clear' ? 'conflict_cleared' : 'under_review' });
+      setShowConflictModal(true);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Conflict search failed. No result was recorded.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
+
+  const handleClearConflict = async () => {
     if (!selectedIntake) return;
-    const newMatter = convertIntakeWithWorkflow(selectedIntake.id, {
-      supervisingUserId: convertSupervisingId,
-      stageOwnerId: convertStageOwnerId,
-      courtClerkId: convertClerkId,
-      financeContactId: convertFinanceId,
-      initialAction: convertInitialAction,
-    });
-    setShowConvertModal(false);
-    setSelectedIntake(null);
-    setSelectedMatterId(newMatter.id);
-    setActiveWorkspace('matters');
+    setActionError('');
+    if (selectedIntake.conflictCheck?.status === 'clear') {
+      setShowConflictModal(false);
+      return;
+    }
+    if (!clearanceNotes.trim()) {
+      setActionError('Partner justification is required to approve a possible match.');
+      return;
+    }
+    setPendingAction(true);
+    try {
+      const conflict = await recordConflictClearance(selectedIntake.id, clearanceNotes.trim());
+      setSelectedIntake((previous) => previous ? { ...previous, conflictCheck: conflict, disposition: 'conflict_cleared' } : previous);
+      setShowConflictModal(false);
+      setClearanceNotes('');
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Partner conflict decision was not saved.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
+
+  const handleDeclineIntake = async (intakeId: string, reason: string) => {
+    setActionError('');
+    setPendingAction(true);
+    try {
+      const declined = await declineIntake(intakeId, reason);
+      if (selectedIntake?.id === intakeId) setSelectedIntake(declined);
+      setDeclineReason('');
+      setShowDeclineEditor(false);
+      setShowConflictModal(false);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The intake decline was not saved.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
+
+  const openConversion = (intake: IntakeLead) => {
+    setActionError('');
+    setSelectedIntake(intake);
+    const activeBranches = branches.filter((branch) => branch.isActive);
+    const branchDefault = activeBranches.some((branch) => branch.id === currentUser.homeBranchId)
+      ? currentUser.homeBranchId
+      : activeBranches[0]?.id ?? '';
+    setConvertSupervisingId(users.find((user) => user.roles.includes('managing_partner') || user.roles.includes('senior_partner'))?.id ?? '');
+    setConvertStageOwnerId(users.some((user) => user.id === currentUser.id) ? currentUser.id : '');
+    setConvertClerkId(users.find((user) => user.roles.includes('court_clerk') || user.roles.includes('administrator'))?.id ?? '');
+    setConvertFinanceId(users.find((user) => user.roles.includes('finance_officer') || user.roles.includes('managing_partner'))?.id ?? '');
+    setConvertOriginatingBranchId(branchDefault);
+    setConvertResponsibleBranchId(branchDefault);
+    setShowConvertModal(true);
+  };
+
+  const handleKycSave = async () => {
+    if (!selectedIntake || !kycDraft) return;
+    setActionError('');
+    setPendingAction(true);
+    try {
+      const updated = await updateIntakeKycRetainer(selectedIntake.id, kycDraft);
+      setSelectedIntake(updated);
+      setKycDraft(updated.kycRetainer ?? kycDraft);
+      setShowKycRetainerModal(false);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The KYC checklist was not saved.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
+
+  const handlePartnerKycDecision = async (decision: IntakeKycRetainer['partnerApproval']) => {
+    if (!selectedIntake) return;
+    setActionError('');
+    setPendingAction(true);
+    try {
+      const updated = await setIntakePartnerApproval(selectedIntake.id, decision, partnerDecisionNotes.trim() || undefined);
+      setSelectedIntake(updated);
+      setPartnerDecisionNotes('');
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Partner approval was not saved.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
+
+  const handleConvertWithWorkflowAction = async () => {
+    if (!selectedIntake) return;
+    setActionError('');
+    if (!convertSupervisingId || !convertOriginatingBranchId || !convertResponsibleBranchId) {
+      setActionError('Select an active supervising partner and both active branches before opening the matter.');
+      return;
+    }
+    setPendingAction(true);
+    try {
+      const newMatter = await convertIntakeWithWorkflow(selectedIntake.id, {
+        supervisingUserId: convertSupervisingId,
+        originatingBranchId: convertOriginatingBranchId,
+        responsibleBranchId: convertResponsibleBranchId,
+        ...(convertStageOwnerId ? { stageOwnerId: convertStageOwnerId } : {}),
+        ...(convertClerkId ? { courtClerkId: convertClerkId } : {}),
+        ...(convertFinanceId ? { financeContactId: convertFinanceId } : {}),
+        ...(convertInitialAction.trim() ? { initialAction: convertInitialAction.trim() } : {}),
+      });
+      setShowConvertModal(false);
+      setSelectedIntake(null);
+      setSelectedMatterId(newMatter.id);
+      setActiveWorkspace('matters');
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Matter conversion failed. Check the intake prerequisites and try again.');
+    } finally {
+      setPendingAction(false);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {actionError && (
+        <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/60 px-4 py-3 text-sm text-rose-100">
+          {actionError}
+        </div>
+      )}
       {/* Top Banner & Intake Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
@@ -501,9 +583,11 @@ export const IntakeWorkflowManager: React.FC = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedIntake(intake);
-                        setShowConvertModal(true);
+                        openConversion(intake);
                       }}
-                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1 shadow transition"
+                      disabled={!isReadyForMatterConversion(intake)}
+                      title={!isReadyForMatterConversion(intake) ? 'Complete conflict clearance, KYC, retainer and partner approval first.' : undefined}
+                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-semibold rounded-lg text-xs flex items-center gap-1 shadow transition"
                     >
                       <span>Open Matter</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -550,7 +634,7 @@ export const IntakeWorkflowManager: React.FC = () => {
               </button>
 
               <button
-                onClick={() => setShowKycRetainerModal(true)}
+                onClick={() => openKycChecklist(selectedIntake)}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-medium flex items-center gap-1.5 border border-slate-700 transition"
               >
                 <FileCheck className="w-3.5 h-3.5 text-emerald-400" />
@@ -560,14 +644,16 @@ export const IntakeWorkflowManager: React.FC = () => {
               {selectedIntake.disposition !== 'converted' && selectedIntake.disposition !== 'declined' && (
                 <>
                   <button
-                    onClick={() => handleDeclineIntake(selectedIntake.id, 'Decline after partner conflict / merits review')}
+                    onClick={() => { setActionError(''); setShowDeclineEditor(true); }}
                     className="px-3 py-1.5 bg-rose-950/80 hover:bg-rose-900 text-rose-200 rounded-lg text-xs font-medium border border-rose-800/60 transition"
                   >
                     Decline Lead
                   </button>
                   <button
-                    onClick={() => setShowConvertModal(true)}
-                    className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold shadow transition flex items-center gap-1"
+                    onClick={() => openConversion(selectedIntake)}
+                    disabled={!isReadyForMatterConversion(selectedIntake)}
+                    title={!isReadyForMatterConversion(selectedIntake) ? 'Complete conflict clearance, KYC, retainer and partner approval first.' : undefined}
+                    className="px-4 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold shadow transition flex items-center gap-1"
                   >
                     <span>Proceed to Open Matter</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -576,6 +662,18 @@ export const IntakeWorkflowManager: React.FC = () => {
               )}
             </div>
           </div>
+
+          {showDeclineEditor && (
+            <div className="space-y-2 rounded-lg border border-rose-900 bg-rose-950/30 p-4">
+              <label className="block text-xs font-semibold text-rose-200">Reason for declining this intake
+                <textarea rows={3} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} className="mt-1 w-full rounded-lg border border-rose-800 bg-slate-950 p-3 text-xs text-slate-100" placeholder="Record the reason for the firm’s decision." />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setShowDeclineEditor(false)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200">Cancel</button>
+                <button type="button" disabled={pendingAction || declineReason.trim().length < 3} onClick={() => void handleDeclineIntake(selectedIntake.id, declineReason.trim())} className="rounded-lg bg-rose-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{pendingAction ? 'Saving…' : 'Record decline'}</button>
+              </div>
+            </div>
+          )}
 
           {/* Intake Detail Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -708,7 +806,11 @@ export const IntakeWorkflowManager: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Fee Retainer:</span>
                     <span className={`font-semibold ${selectedIntake.kycRetainer?.retainerAgreementSigned ? 'text-emerald-400' : 'text-slate-500'}`}>
-                      {selectedIntake.kycRetainer?.retainerAgreementSigned ? 'Signed (KES 50,000)' : 'Pending'}
+                      {selectedIntake.kycRetainer?.retainerAgreementSigned
+                        ? selectedIntake.kycRetainer.retainerAgreedAmount === undefined
+                          ? 'Signed'
+                          : `Signed (KES ${selectedIntake.kycRetainer.retainerAgreedAmount.toLocaleString()})`
+                        : 'Pending'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -746,6 +848,7 @@ export const IntakeWorkflowManager: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateIntakeSubmit} className="space-y-6 text-xs">
+              {actionError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/60 px-3 py-2 text-xs text-rose-100">{actionError}</div>}
               {/* Claimant Personal Details */}
               <div className="space-y-3">
                 <h3 className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
@@ -833,6 +936,8 @@ export const IntakeWorkflowManager: React.FC = () => {
                   <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Brief Description of Circumstances</label>
                   <textarea
                     rows={2}
+                    required
+                    minLength={3}
                     value={formData.briefDescription}
                     onChange={(e) => setFormData({ ...formData, briefDescription: e.target.value })}
                     placeholder="Pedestrian crossing near junction struck by motor vehicle KBZ 881L..."
@@ -967,9 +1072,10 @@ export const IntakeWorkflowManager: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg shadow transition"
+                  disabled={pendingAction}
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-500 disabled:bg-slate-700 disabled:text-slate-400 text-white font-semibold rounded-lg shadow transition"
                 >
-                  Save Intake &amp; Run Conflict Check
+                  {pendingAction ? 'Saving Intake…' : 'Save Intake'}
                 </button>
               </div>
             </form>
@@ -999,6 +1105,7 @@ export const IntakeWorkflowManager: React.FC = () => {
             </div>
 
             <div className="space-y-4 text-xs">
+              {actionError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/60 px-3 py-2 text-xs text-rose-100">{actionError}</div>}
               {/* Summary Banner */}
               <div className={`p-4 rounded-xl border flex items-center gap-3.5 ${
                 selectedIntake.conflictCheck?.status === 'clear'
@@ -1090,9 +1197,15 @@ export const IntakeWorkflowManager: React.FC = () => {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Decline reason, if the firm declines this intake</label>
+                  <textarea rows={2} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Enter a concise reason before recording a decline." className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs" />
+                </div>
+
                 <div className="flex items-center justify-between pt-2">
                   <button
-                    onClick={() => handleDeclineIntake(selectedIntake.id, 'Declined due to unresolvable conflict with existing client/matter')}
+                    onClick={() => void handleDeclineIntake(selectedIntake.id, declineReason.trim())}
+                    disabled={pendingAction || declineReason.trim().length < 3}
                     className="px-4 py-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950 dark:hover:bg-rose-900 text-rose-800 dark:text-rose-200 rounded-lg font-medium border border-rose-300 dark:border-rose-800 transition"
                   >
                     Decline Lead (Conflict Found)
@@ -1106,10 +1219,11 @@ export const IntakeWorkflowManager: React.FC = () => {
                       Close
                     </button>
                     <button
-                      onClick={() => handleClearConflict('clear')}
-                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-lg shadow transition"
+                      onClick={handleClearConflict}
+                      disabled={pendingAction || (selectedIntake.conflictCheck?.status !== 'clear' && !hasUserPermission('matter.intake_approve'))}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-semibold rounded-lg shadow transition"
                     >
-                      Approve &amp; Clear Conflict
+                      {selectedIntake.conflictCheck?.status === 'clear' ? 'Confirm Clear Result' : 'Partner Approve Possible Match'}
                     </button>
                   </div>
                 </div>
@@ -1120,267 +1234,166 @@ export const IntakeWorkflowManager: React.FC = () => {
       )}
 
       {/* Modal 3: KYC & Retainer Checklist Modal */}
-      {showKycRetainerModal && selectedIntake && (
+      {showKycRetainerModal && selectedIntake && kycDraft && (
         <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
-                <span className="text-xs font-mono uppercase text-amber-700 dark:text-amber-500 font-bold">
-                  Eligibility, KYC &amp; Retainer
-                </span>
-                <h2 className="text-lg font-serif font-bold text-slate-900 dark:text-slate-100">
-                  Advocate-Client Retainer Checklist
-                </h2>
+                <span className="text-xs font-mono uppercase text-amber-700 dark:text-amber-500 font-bold">Eligibility, KYC &amp; Retainer</span>
+                <h2 className="text-lg font-serif font-bold text-slate-900 dark:text-slate-100">Advocate-Client Retainer Checklist</h2>
               </div>
-              <button
-                onClick={() => setShowKycRetainerModal(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-mono text-sm transition"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowKycRetainerModal(false)} aria-label="Close KYC checklist" className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-mono text-sm">Close</button>
             </div>
 
-            <div className="space-y-4 text-xs">
-              {/* Checklist Items */}
-              <div className="space-y-3">
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
-                  <input
-                    type="checkbox"
-                    checked={selectedIntake.kycRetainer?.idVerified || false}
-                    onChange={(e) =>
-                      updateIntakeKycRetainer(selectedIntake.id, { idVerified: e.target.checked })
-                    }
-                    className="mt-0.5 w-4 h-4 rounded text-amber-600 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-slate-200 block">
-                      1. National ID / Passport Verified &amp; Certified
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-500">
-                      Physical ID inspected or certified copy uploaded to document vault.
-                    </span>
-                  </div>
-                </label>
+            {actionError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/60 px-3 py-2 text-xs text-rose-100">{actionError}</div>}
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
-                  <input
-                    type="checkbox"
-                    checked={selectedIntake.kycRetainer?.warrantToActSigned || false}
-                    onChange={(e) =>
-                      updateIntakeKycRetainer(selectedIntake.id, { warrantToActSigned: e.target.checked })
-                    }
-                    className="mt-0.5 w-4 h-4 rounded text-amber-600 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-slate-200 block">
-                      2. Warrant to Act Executed by Client
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Authorizes Kariuki Kagunda &amp; Co. Advocates to represent claimant in all court proceedings.
-                    </span>
-                  </div>
-                </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1 text-slate-700 dark:text-slate-300">
+                <span>Identity document type</span>
+                <select value={kycDraft.idDocumentType} onChange={(event) => setKycDraft((value) => value ? { ...value, idDocumentType: event.target.value } : value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option>National ID</option><option>Passport</option><option>Alien Card</option><option>Certificate of Incorporation</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-slate-700 dark:text-slate-300">
+                <span>Identity number</span>
+                <input value={kycDraft.idNumber} onChange={(event) => setKycDraft((value) => value ? { ...value, idNumber: event.target.value } : value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg" />
+              </label>
+            </div>
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
-                  <input
-                    type="checkbox"
-                    checked={selectedIntake.kycRetainer?.retainerAgreementSigned || false}
-                    onChange={(e) =>
-                      updateIntakeKycRetainer(selectedIntake.id, { retainerAgreementSigned: e.target.checked })
-                    }
-                    className="mt-0.5 w-4 h-4 rounded text-amber-600 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-slate-200 block">
-                      3. Advocate-Client Fee Retainer Agreement Signed
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Standard Advocates Remuneration Order terms or agreed contingency/retainer structure.
-                    </span>
-                  </div>
-                </label>
+            <div className="space-y-3 text-xs">
+              <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <input type="checkbox" checked={kycDraft.idVerified} onChange={(event) => setKycDraft((value) => value ? { ...value, idVerified: event.target.checked } : value)} className="mt-0.5 w-4 h-4" />
+                <span><strong className="block text-slate-900 dark:text-slate-200">Identity evidence inspected and verified</strong><span className="text-[11px] text-slate-500">Mark only after an authorized staff member has inspected the identity evidence.</span></span>
+              </label>
+              <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <input type="checkbox" checked={kycDraft.warrantToActSigned} onChange={(event) => setKycDraft((value) => value ? { ...value, warrantToActSigned: event.target.checked } : value)} className="mt-0.5 w-4 h-4" />
+                <span><strong className="block text-slate-900 dark:text-slate-200">Warrant to Act signed</strong><span className="text-[11px] text-slate-500">Confirm the executed authority to act is on file.</span></span>
+              </label>
+              <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <input type="checkbox" checked={kycDraft.retainerAgreementSigned} onChange={(event) => setKycDraft((value) => value ? { ...value, retainerAgreementSigned: event.target.checked } : value)} className="mt-0.5 w-4 h-4" />
+                <span><strong className="block text-slate-900 dark:text-slate-200">Retainer agreement signed</strong><span className="text-[11px] text-slate-500">Confirm the agreed client retainer document is executed.</span></span>
+              </label>
+              <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <input type="checkbox" checked={kycDraft.termsAccepted} onChange={(event) => setKycDraft((value) => value ? { ...value, termsAccepted: event.target.checked } : value)} className="mt-0.5 w-4 h-4" />
+                <span><strong className="block text-slate-900 dark:text-slate-200">Client terms acknowledged</strong><span className="text-[11px] text-slate-500">Record the client’s acceptance of applicable engagement terms.</span></span>
+              </label>
+              <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <input type="checkbox" checked={kycDraft.retainerDepositPaid} onChange={(event) => setKycDraft((value) => value ? { ...value, retainerDepositPaid: event.target.checked } : value)} className="mt-0.5 w-4 h-4" />
+                <span><strong className="block text-slate-900 dark:text-slate-200">Retainer deposit received</strong><span className="text-[11px] text-slate-500">Record this only when payment evidence has been confirmed.</span></span>
+              </label>
+            </div>
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/40 transition">
-                  <input
-                    type="checkbox"
-                    checked={selectedIntake.kycRetainer?.retainerDepositPaid || false}
-                    onChange={(e) =>
-                      updateIntakeKycRetainer(selectedIntake.id, { retainerDepositPaid: e.target.checked })
-                    }
-                    className="mt-0.5 w-4 h-4 rounded text-amber-600 bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-slate-200 block">
-                      4. Initial Retainer Deposit / Disbursement Commitment Received
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Covers police abstract fee, P3 doctor certification, and CTS filing fees.
-                    </span>
-                  </div>
-                </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="space-y-1 text-slate-700 dark:text-slate-300">
+                <span>Agreed retainer amount (KES), if applicable</span>
+                <input type="number" min="0" value={kycDraft.retainerAgreedAmount ?? ''} onChange={(event) => setKycDraft((value) => value ? { ...value, retainerAgreedAmount: event.target.value === '' ? undefined : Number(event.target.value) } : value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg" />
+              </label>
+              <label className="space-y-1 text-slate-700 dark:text-slate-300">
+                <span>Deposit receipt reference, if recorded</span>
+                <input value={kycDraft.depositReceiptRef ?? ''} onChange={(event) => setKycDraft((value) => value ? { ...value, depositReceiptRef: event.target.value || undefined } : value)} className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg" />
+              </label>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">Partner matter approval</span>
+                <span className="font-mono uppercase text-amber-700 dark:text-amber-400">{selectedIntake.kycRetainer?.partnerApproval ?? 'pending'}</span>
               </div>
+              {hasUserPermission('matter.intake_approve') ? (
+                selectedIntake.kycRetainer ? (
+                  <>
+                    <textarea rows={2} value={partnerDecisionNotes} onChange={(event) => setPartnerDecisionNotes(event.target.value)} placeholder="Partner decision note (optional)" className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-xs" />
+                    <div className="flex gap-2 justify-end">
+                      <button type="button" disabled={pendingAction || partnerDecisionNotes.trim().length < 3} onClick={() => void handlePartnerKycDecision('declined')} className="px-3 py-2 rounded bg-rose-800 text-white disabled:opacity-50">Reject</button>
+                      <button type="button" disabled={pendingAction} onClick={() => void handlePartnerKycDecision('approved')} className="px-3 py-2 rounded bg-emerald-700 text-white disabled:opacity-50">Approve for Matter</button>
+                    </div>
+                  </>
+                ) : <p className="text-[11px] text-slate-500">Save the checklist before recording a partner decision.</p>
+              ) : <p className="text-[11px] text-slate-500">Partner approval requires the matter approval permission.</p>}
+            </div>
 
-              {/* Partner Approval */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">Partner Matter Approval:</span>
-                  <select
-                    value={selectedIntake.kycRetainer?.partnerApproval || 'pending'}
-                    onChange={(e) =>
-                      updateIntakeKycRetainer(selectedIntake.id, {
-                        partnerApproval: e.target.value as IntakeKycRetainer['partnerApproval'],
-                      })
-                    }
-                    className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded text-amber-700 dark:text-amber-400 font-mono text-xs focus:border-amber-500 focus:outline-none"
-                  >
-                    <option value="pending">Pending Partner Review</option>
-                    <option value="approved">Approved to Open Matter</option>
-                    <option value="declined">Declined</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  onClick={() => setShowKycRetainerModal(false)}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg shadow transition"
-                >
-                  Save &amp; Continue
-                </button>
-              </div>
+            <div className="flex justify-end gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+              <button type="button" onClick={() => setShowKycRetainerModal(false)} className="px-4 py-2 border rounded-lg">Cancel</button>
+              <button type="button" disabled={pendingAction || !kycDraft.idNumber.trim()} onClick={() => void handleKycSave()} className="px-4 py-2 bg-amber-600 text-white font-semibold rounded-lg disabled:bg-slate-700 disabled:text-slate-400">
+                {pendingAction ? 'Saving…' : 'Save Checklist'}
+              </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* Modal 4: Convert to Matter & Automated Provisioning */}
+      {/* Modal 4: Server-backed matter conversion */}
       {showConvertModal && selectedIntake && (
         <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
-                <span className="text-xs font-mono uppercase text-amber-700 dark:text-amber-500 font-bold">
-                  Stage 2: Matter Formalization
-                </span>
-                <h2 className="text-lg font-serif font-bold text-slate-900 dark:text-slate-100">
-                  Open Matter &amp; Initialize Operational Workflows
-                </h2>
+                <span className="text-xs font-mono uppercase text-amber-700 dark:text-amber-500 font-bold">Matter conversion</span>
+                <h2 className="text-lg font-serif font-bold text-slate-900 dark:text-slate-100">Open a matter for {selectedIntake.clientName}</h2>
               </div>
-              <button
-                onClick={() => setShowConvertModal(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-mono text-sm transition"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setShowConvertModal(false)} aria-label="Close matter conversion" className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-sm">Close</button>
             </div>
 
-            <div className="space-y-4 text-xs">
-              {/* Summary of Generated Structure */}
-              <div className="p-4 bg-amber-50 dark:bg-slate-950 border border-amber-200 dark:border-slate-800 rounded-xl space-y-2">
-                <div className="font-mono text-amber-800 dark:text-amber-400 font-bold">
-                  ⚡ Auto-Generated Matter Structure:
-                </div>
-                <ul className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300 list-disc list-inside">
-                  <li>Client account created for <strong>{selectedIntake.clientName}</strong></li>
-                  <li>Matter Reference generated (e.g. <strong>KKC/PI/2026/00428</strong>)</li>
-                  <li>Communication channel <strong>#KKC-PI-2026-...-general</strong> established</li>
-                  <li>Incident &amp; Evidence register seeded with OB Number and facts</li>
-                  <li>Medical Case initialized (P3 Form, Injury register, Medicolegal requests)</li>
-                  <li>Liability &amp; Quantum ledger opened</li>
-                  <li>Initial Stage 2 action tasks assigned to Stage Owner &amp; Court Clerk</li>
-                </ul>
-              </div>
+            {actionError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/60 px-3 py-2 text-xs text-rose-100">{actionError}</div>}
 
-              {/* Staffing Assignment */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Supervising Partner *</label>
-                  <select
-                    value={convertSupervisingId}
-                    onChange={(e) => setConvertSupervisingId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.roles[0]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <div className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 text-xs">
+              <div className="font-semibold text-slate-800 dark:text-slate-200">Conversion prerequisites</div>
+              <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 list-disc list-inside">
+                <li className={['clear', 'overridden_approved'].includes(selectedIntake.conflictCheck?.status ?? '') ? 'text-emerald-600 dark:text-emerald-400' : ''}>Conflict search is clear or partner approved.</li>
+                <li className={selectedIntake.kycRetainer?.idVerified ? 'text-emerald-600 dark:text-emerald-400' : ''}>Identity is verified.</li>
+                <li className={selectedIntake.kycRetainer?.warrantToActSigned && selectedIntake.kycRetainer?.retainerAgreementSigned ? 'text-emerald-600 dark:text-emerald-400' : ''}>Warrant to Act and retainer are signed.</li>
+                <li className={selectedIntake.kycRetainer?.partnerApproval === 'approved' ? 'text-emerald-600 dark:text-emerald-400' : ''}>Partner approval is recorded.</li>
+              </ul>
+              <p className="text-[11px] text-slate-500">The API validates these prerequisites and creates the client, canonical matter number, matter party records and private matter channel in its transaction.</p>
+            </div>
 
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Current Stage Lead / Worker *</label>
-                  <select
-                    value={convertStageOwnerId}
-                    onChange={(e) => setConvertStageOwnerId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.roles[0]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label className="block text-slate-700 dark:text-slate-300">Supervising partner *
+                <select value={convertSupervisingId} onChange={(event) => setConvertSupervisingId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Select a partner</option>
+                  {users.filter((user) => user.roles.includes('managing_partner') || user.roles.includes('senior_partner')).map((user) => <option key={user.id} value={user.id}>{user.fullName}</option>)}
+                </select>
+              </label>
+              <label className="block text-slate-700 dark:text-slate-300">Current stage owner
+                <select value={convertStageOwnerId} onChange={(event) => setConvertStageOwnerId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Use supervising partner</option>
+                  {users.map((user) => <option key={user.id} value={user.id}>{user.fullName}</option>)}
+                </select>
+              </label>
+              <label className="block text-slate-700 dark:text-slate-300">Court clerk
+                <select value={convertClerkId} onChange={(event) => setConvertClerkId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Unassigned</option>
+                  {users.filter((user) => user.roles.includes('court_clerk') || user.roles.includes('administrator')).map((user) => <option key={user.id} value={user.id}>{user.fullName}</option>)}
+                </select>
+              </label>
+              <label className="block text-slate-700 dark:text-slate-300">Finance contact
+                <select value={convertFinanceId} onChange={(event) => setConvertFinanceId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Unassigned</option>
+                  {users.filter((user) => user.roles.includes('finance_officer') || user.roles.includes('managing_partner')).map((user) => <option key={user.id} value={user.id}>{user.fullName}</option>)}
+                </select>
+              </label>
+              <label className="block text-slate-700 dark:text-slate-300">Originating branch *
+                <select value={convertOriginatingBranchId} onChange={(event) => setConvertOriginatingBranchId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Select an active branch</option>
+                  {branches.filter((branch) => branch.isActive).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-slate-700 dark:text-slate-300">Responsible branch *
+                <select value={convertResponsibleBranchId} onChange={(event) => setConvertResponsibleBranchId(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">
+                  <option value="">Select an active branch</option>
+                  {branches.filter((branch) => branch.isActive).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                </select>
+              </label>
+            </div>
 
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Assigned Court Clerk *</label>
-                  <select
-                    value={convertClerkId}
-                    onChange={(e) => setConvertClerkId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
-                  >
-                    {users.filter((u) => u.roles.includes('court_clerk') || u.roles.includes('administrator')).map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.roles[0]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <label className="block text-xs text-slate-700 dark:text-slate-300">Initial next action
+              <input type="text" value={convertInitialAction} onChange={(event) => setConvertInitialAction(event.target.value)} className="mt-1 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg" />
+            </label>
 
-                <div>
-                  <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Finance Officer *</label>
-                  <select
-                    value={convertFinanceId}
-                    onChange={(e) => setConvertFinanceId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
-                  >
-                    {users.filter((u) => u.roles.includes('finance_officer') || u.roles.includes('managing_partner')).map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.roles[0]})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-700 dark:text-slate-400 font-medium mb-1">Initial Stage 2 Priority Action</label>
-                <input
-                  type="text"
-                  value={convertInitialAction}
-                  onChange={(e) => setConvertInitialAction(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs focus:border-amber-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowConvertModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-lg transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConvertWithWorkflowAction}
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg shadow transition flex items-center gap-1.5"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Execute Conversion &amp; Open Matter</span>
-                </button>
-              </div>
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 dark:border-slate-800 pt-4">
+              <button type="button" onClick={() => setShowConvertModal(false)} className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg">Cancel</button>
+              <button type="button" onClick={() => void handleConvertWithWorkflowAction()} disabled={pendingAction || !isReadyForMatterConversion(selectedIntake) || !convertSupervisingId || !convertOriginatingBranchId || !convertResponsibleBranchId} className="px-5 py-2 bg-amber-600 text-white font-semibold rounded-lg disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed">
+                {pendingAction ? 'Opening matter…' : 'Create Matter'}
+              </button>
             </div>
           </div>
         </div>

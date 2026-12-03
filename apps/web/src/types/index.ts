@@ -137,13 +137,13 @@ export interface ConflictCheckRecord {
 }
 
 export interface IntakeKycRetainer {
-  idDocumentType: 'National ID' | 'Passport' | 'Alien Card' | 'Certificate of Incorporation';
+  idDocumentType: string;
   idNumber: string;
   idVerified: boolean;
   kycDocuments: string[];
   warrantToActSigned: boolean;
   retainerAgreementSigned: boolean;
-  retainerAgreedAmount: number;
+  retainerAgreedAmount?: number;
   retainerDepositPaid: boolean;
   depositReceiptRef?: string;
   termsAccepted: boolean;
@@ -160,11 +160,11 @@ export interface IntakeLead {
   phone: string;
   email?: string;
   nationalId?: string;
-  incidentDate: string;
+  incidentDate?: string;
   incidentLocation?: string;
   briefDescription: string;
   practiceArea: string;
-  assignedIntakeOwnerId: string;
+  assignedIntakeOwnerId?: string;
   disposition: IntakeStatus;
   notes?: string;
   convertedMatterId?: string;
@@ -197,6 +197,7 @@ export interface Matter {
   courtClerkId?: string; // Assigned Court Clerk
   financeContactId?: string; // Assigned Finance Officer
   currentStageId: number; // 1 to 19 for PI
+    workflowStages?: WorkflowStageConfig[];
   openedAt: string;
   status: MatterStatus;
   priority: MatterPriority;
@@ -207,6 +208,7 @@ export interface Matter {
   courtProceedingIds: string[];
   assignedUserIds: string[];
   lastActivityAt: string; // for stalled detection
+    updatedAt?: string;
 }
 
 export type PartyType = 

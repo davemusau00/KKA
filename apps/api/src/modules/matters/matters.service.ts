@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException
@@ -125,6 +126,7 @@ export class MattersService {
         client: true,
         originatingBranch: true,
         responsibleBranch: true,
+        workflowVersion: { include: { template: true, stages: true } },
         supervisor: { select: { id: true, fullName: true, email: true, jobTitle: true } },
         currentStageOwner: { select: { id: true, fullName: true, email: true, jobTitle: true } },
         assignments: true,
@@ -251,20 +253,49 @@ export class MattersService {
     return this.get(firmId, matter.id);
   }
 
-  async update(user: RequestUser, id: string, input: Record<string, unknown>) {
+  async update(user: RequestUser, id: string, input: {
+    title?: string;
+    responsibleBranchId?: string;
+    supervisingUserId?: string;
+    currentStageOwnerId?: string | null;
+    courtClerkId?: string | null;
+    financeContactId?: string | null;
+    priority?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+    summary?: string | null;
+    nextAction?: string | null;
+    expectedUpdatedAt?: string;
+  }) {
     const existing = await this.prisma.client.matter.findFirst({ where: { id, ...(await this.access.matterWhere(user)) } });
     if (!existing) throw new NotFoundException("Matter not found");
+    const { expectedUpdatedAt, ...data } = input;
+    if (expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()) {
+      throw new ConflictException("Matter changed since it was loaded. Refresh before saving.");
+    }
+    if (!Object.keys(data).length) throw new BadRequestException("No matter changes were supplied");
 
-    const allowedKeys = [
-      "title", "responsibleBranchId", "supervisingUserId", "currentStageOwnerId", "courtClerkId",
-      "financeContactId", "priority", "status", "summary", "nextAction", "closureReason"
-    ];
-    const data = Object.fromEntries(Object.entries(input).filter(([key]) => allowedKeys.includes(key)));
+    if (data.responsibleBranchId) {
+      const branch = await this.prisma.client.branch.findFirst({ where: { id: data.responsibleBranchId, firmId: user.firmId, active: true }, select: { id: true } });
+      if (!branch) throw new BadRequestException("Responsible branch must be active and belong to this firm");
+    }
 
-    const matter = await this.prisma.client.matter.update({
-      where: { id },
-      data: { ...data, lastActivityAt: new Date() } as any
+    const assignedUserIds = [data.supervisingUserId, data.currentStageOwnerId, data.courtClerkId, data.financeContactId]
+      .filter((value): value is string => Boolean(value));
+    if (assignedUserIds.length) {
+      const activeUsers = await this.prisma.client.user.findMany({
+        where: { id: { in: assignedUserIds }, firmId: user.firmId, status: "ACTIVE" },
+        select: { id: true }
+      });
+      if (activeUsers.length !== new Set(assignedUserIds).size) {
+        throw new BadRequestException("Matter assignees must be active users in this firm");
+      }
+    }
+
+    const result = await this.prisma.client.matter.updateMany({
+      where: { id, ...(await this.access.matterWhere(user)), updatedAt: existing.updatedAt },
+      data: { ...data, lastActivityAt: new Date() }
     });
+    if (result.count !== 1) throw new ConflictException("Matter changed while saving. Refresh before retrying.");
+    const matter = await this.get(user.firmId, id, user);
 
     await this.audit.record({
       firmId: user.firmId,
@@ -278,15 +309,24 @@ export class MattersService {
     return matter;
   }
 
-  async validateTransition(user: RequestUser, matterId: string, toStageNumber: number) {
-    const matter = await this.prisma.client.matter.findFirst({
+  async listHandoffs(user: RequestUser) {
+    return this.prisma.client.stageHandoff.findMany({
+      where: { matter: await this.access.matterWhere(user) },
+      include: { items: true },
+      orderBy: { createdAt: "desc" },
+      take: 500
+    });
+  }
+
+  async validateTransition(user: RequestUser, matterId: string, toStageNumber: number, db: Prisma.TransactionClient = this.prisma.client) {
+    const matter = await db.matter.findFirst({
       where: { id: matterId, ...(await this.access.matterWhere(user)) },
       include: {
         workflowVersion: {
           include: { stages: true }
         },
         tasks: true,
-        documents: true,
+        documents: { include: { currentVersion: true } },
         stageInstances: {
           include: { checklist: true, stage: true },
           orderBy: { enteredAt: "desc" },
@@ -298,9 +338,9 @@ export class MattersService {
     const workflow = matter.workflowVersion;
     if (!workflow) {
       return {
-        canAdvance: true,
-        warnings: ["Matter has no workflow version. Transition rules cannot be evaluated."],
-        blockers: []
+        canAdvance: false,
+        warnings: [],
+        blockers: [{ type: "workflow", message: "This matter has no workflow version; a partner must resolve the workflow before advancing." }]
       };
     }
 
@@ -311,8 +351,11 @@ export class MattersService {
     const blockers: Array<{ type: string; message: string; ids?: string[] }> = [];
     const warnings: string[] = [];
 
-    if (currentStage?.allowedNextStageCodes.length &&
-        !currentStage.allowedNextStageCodes.includes(targetStage.code)) {
+    if (!currentStage) {
+      blockers.push({ type: "transition", message: "The current matter stage is missing from its workflow version" });
+    } else if (currentStage.allowedNextStageCodes.length
+      ? !currentStage.allowedNextStageCodes.includes(targetStage.code)
+      : targetStage.stageNumber !== currentStage.stageNumber + 1) {
       blockers.push({ type: "transition", message: `Transition ${currentStage.code} -> ${targetStage.code} is not allowed` });
     }
 
@@ -329,9 +372,18 @@ export class MattersService {
       });
     }
 
+    const incompleteRequiredTasks = (currentStage?.requiredTaskTitles ?? []).filter((requiredTitle) =>
+      !matter.tasks.some((task) => task.stageNumber === matter.currentStageId && task.title === requiredTitle &&
+        (task.status === "COMPLETED" || task.status === "CANCELLED"))
+    );
+    if (incompleteRequiredTasks.length) {
+      blockers.push({ type: "required_tasks", message: `Required tasks are incomplete: ${incompleteRequiredTasks.join(", ")}` });
+    }
+
     const missingDocs = (currentStage?.requiredDocumentTypes ?? []).filter(
       (requiredType) => !matter.documents.some((document) =>
-        document.documentType.toLowerCase() === requiredType.toLowerCase()
+        document.documentType.toLowerCase() === requiredType.toLowerCase() && document.currentVersion !== null &&
+        !["ARCHIVED", "REJECTED", "SUPERSEDED"].includes(document.currentVersion.status)
       )
     );
     if (missingDocs.length) {
@@ -343,13 +395,13 @@ export class MattersService {
     if (incompleteChecklist.length) {
       blockers.push({
         type: "checklist",
-        message: `${incompleteChecklist.length} stage checklist items are incomplete`,
+        message: `${incompleteChecklist.length} current-stage checklist items are incomplete`,
         ids: incompleteChecklist.map((item) => item.id)
       });
     }
 
     if (currentStage?.requiresApproval) {
-      const approval = await this.prisma.client.approvalRequest.findFirst({
+      const approval = await db.approvalRequest.findFirst({
         where: {
           firmId: user.firmId,
           type: "STAGE_GATE",
@@ -376,6 +428,7 @@ export class MattersService {
     matterId: string,
     input: {
       toStageNumber: number;
+      expectedCurrentStageId?: number;
       newOwnerUserId: string;
       handoffNotes: string;
       criticalNextAction?: string;
@@ -384,23 +437,40 @@ export class MattersService {
       overrideReason?: string;
     }
   ) {
-    const validation = await this.validateTransition(user, matterId, input.toStageNumber);
-    if (!validation.canAdvance && !input.override) {
-      throw new BadRequestException({ message: "Stage transition blocked", ...validation });
-    }
-    if (!validation.canAdvance && input.override && !input.overrideReason?.trim()) {
-      throw new BadRequestException("An override reason is required");
-    }
-
-    const matter = await this.prisma.client.matter.findFirst({
+    const visibleMatter = await this.prisma.client.matter.findFirst({
       where: { id: matterId, ...(await this.access.matterWhere(user)) },
-      include: { workflowVersion: { include: { stages: true } } }
+      select: { id: true }
     });
-    if (!matter) throw new NotFoundException("Matter not found");
-    const targetStage = matter.workflowVersion?.stages.find((stage) => stage.stageNumber === input.toStageNumber);
-    if (!targetStage) throw new BadRequestException("Target workflow stage not found");
+    if (!visibleMatter) throw new NotFoundException("Matter not found");
 
     const result = await this.prisma.client.$transaction(async (tx) => {
+      const matter = await tx.matter.findFirst({
+        where: { id: matterId, ...(await this.access.matterWhere(user)) },
+        include: { workflowVersion: { include: { stages: true } } }
+      });
+      if (!matter) throw new NotFoundException("Matter not found");
+      if (matter.status !== "ACTIVE") throw new BadRequestException("Only active matters can advance stages");
+      if (input.expectedCurrentStageId !== undefined && input.expectedCurrentStageId !== matter.currentStageId) {
+        throw new ConflictException("Matter stage changed. Refresh before submitting this handoff.");
+      }
+      const validation = await this.validateTransition(user, matterId, input.toStageNumber, tx);
+      if (!validation.canAdvance && !input.override) {
+        throw new BadRequestException({ message: "Stage transition blocked", ...validation });
+      }
+      if (input.override) {
+        if (!user.roleKeys.some((role) => ["managing_partner", "senior_partner"].includes(role.toLowerCase()))) {
+          throw new ForbiddenException("Only a managing or senior partner may override a stage gate");
+        }
+        if (!input.overrideReason?.trim()) throw new BadRequestException("A partner override reason is required");
+      }
+      const targetStage = matter.workflowVersion?.stages.find((stage) => stage.stageNumber === input.toStageNumber);
+      if (!targetStage) throw new BadRequestException("Target workflow stage not found");
+      const owner = await tx.user.findFirst({
+        where: { id: input.newOwnerUserId, firmId: user.firmId, status: "ACTIVE" },
+        select: { id: true }
+      });
+      if (!owner) throw new BadRequestException("Stage owner must be an active user in this firm");
+
       const currentInstance = await tx.matterStageInstance.findFirst({
         where: { matterId, completedAt: null },
         orderBy: { enteredAt: "desc" }
@@ -425,6 +495,11 @@ export class MattersService {
           toUserId: input.newOwnerUserId,
           handoffNotes: input.handoffNotes,
           criticalNextAction: input.criticalNextAction,
+          supervisorSignOffJson: input.override ? {
+            actorUserId: user.id,
+            reason: input.overrideReason!.trim(),
+            recordedAt: new Date().toISOString()
+          } : undefined,
           items: input.checklistItems?.length ? {
             create: input.checklistItems.map((item) => ({ text: item.label, completed: item.completed }))
           } : undefined
@@ -465,8 +540,8 @@ export class MattersService {
         });
       }
 
-      await tx.matter.update({
-        where: { id: matterId },
+      const updated = await tx.matter.updateMany({
+        where: { id: matterId, ...(await this.access.matterWhere(user)), currentStageId: matter.currentStageId, updatedAt: matter.updatedAt },
         data: {
           currentStageId: input.toStageNumber,
           currentStageOwnerId: input.newOwnerUserId,
@@ -474,8 +549,14 @@ export class MattersService {
           lastActivityAt: new Date()
         }
       });
+      if (updated.count !== 1) throw new ConflictException("Matter changed while the handoff was being saved");
 
-      return { handoff, stageInstanceId: newInstance.id };
+      return { handoff, stageInstanceId: newInstance.id, fromStage: matter.currentStageId };
+    }, { isolationLevel: "Serializable" }).catch((error: unknown) => {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
+        throw new ConflictException("Matter changed during stage validation. Refresh the matter and retry.");
+      }
+      throw error;
     });
 
     await this.audit.record({
@@ -486,7 +567,7 @@ export class MattersService {
       entityId: matterId,
       matterId,
       metadata: {
-        fromStage: matter.currentStageId,
+        fromStage: result.fromStage,
         toStage: input.toStageNumber,
         newOwnerUserId: input.newOwnerUserId,
         handoffId: result.handoff.id,
@@ -498,17 +579,24 @@ export class MattersService {
   }
 
   async acknowledgeHandoff(user: RequestUser, handoffId: string) {
+    const matterScope = await this.access.matterWhere(user);
     const handoff = await this.prisma.client.stageHandoff.findFirst({
-      where: { id: handoffId, matter: await this.access.matterWhere(user) }
+      where: { id: handoffId, matter: matterScope }
     });
     if (!handoff) throw new NotFoundException("Handoff not found");
     if (handoff.toUserId !== user.id) throw new ForbiddenException("Only the handoff recipient can acknowledge it");
     if (handoff.acknowledgedAt) return handoff;
 
-    const updated = await this.prisma.client.stageHandoff.update({
-      where: { id: handoffId },
+    const updateResult = await this.prisma.client.stageHandoff.updateMany({
+      where: { id: handoffId, toUserId: user.id, acknowledgedAt: null, matter: matterScope },
       data: { acknowledgedAt: new Date(), acknowledgedByUserId: user.id }
     });
+    const updated = await this.prisma.client.stageHandoff.findFirst({ where: { id: handoffId, matter: matterScope }, include: { items: true } });
+    if (!updated) throw new NotFoundException("Handoff not found");
+    if (updateResult.count === 0 && updated.acknowledgedByUserId !== user.id) {
+      throw new ConflictException("Handoff was acknowledged by another action. Refresh to see its current status.");
+    }
+    if (updateResult.count === 0) return updated;
     await this.audit.record({
       firmId: user.firmId,
       actorUserId: user.id,

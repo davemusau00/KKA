@@ -3,7 +3,7 @@ export const permissionKeys = [
   "module.dashboard", "module.matters", "module.clients", "module.tasks", "module.calendar", "module.documents",
   "module.comms", "module.finance", "module.reports", "module.admin", "module.integrations", "module.settings",
   "module.court", "module.approvals", "module.operations", "module.knowledge",
-  "matter.view", "matter.create", "matter.edit", "matter.update", "matter.delete", "matter.assign", "matter.stage_advance",
+  "matter.view", "matter.create", "matter.intake_approve", "matter.edit", "matter.update", "matter.delete", "matter.assign", "matter.stage_advance",
   "matter.settlement_approve", "matter.close", "matter.restricted_view", "matter.access_manage",
   "task.view", "task.create", "task.edit", "task.complete", "task.delete", "task.override_dependency",
   "document.view", "document.upload", "document.review_submit", "document.approve", "document.sign", "document.file",

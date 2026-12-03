@@ -90,6 +90,8 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
     acknowledgeHandoff,
     feeNotes,
     setActiveWorkspace,
+    hasUserPermission,
+    isAuthenticatedLive,
   } = useApp();
 
   const [previewDoc, setPreviewDoc] = useState<LegalDocument | null>(null);
@@ -99,9 +101,15 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskAssignee, setTaskAssignee] = useState(currentUser.id);
   const [taskDue, setTaskDue] = useState(new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]);
+  const [taskSaving, setTaskSaving] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
 
   // Stage advance modal
   const [showStageModal, setShowStageModal] = useState(false);
+  const [showEditMatterModal, setShowEditMatterModal] = useState(false);
+  const [editMatterDraft, setEditMatterDraft] = useState({ title: matter.title, summary: matter.summary, nextAction: matter.nextAction, priority: matter.priority });
+  const [editMatterError, setEditMatterError] = useState<string | null>(null);
+  const [savingMatter, setSavingMatter] = useState(false);
   const [selectedWorkflowStageView, setSelectedWorkflowStageView] = useState<number>(matter.currentStageId);
   const [showFullPipelineView, setShowFullPipelineView] = useState(false);
 
@@ -113,6 +121,8 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
 
   // Matter chat message input
   const [chatText, setChatText] = useState('');
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [acknowledgingHandoffId, setAcknowledgingHandoffId] = useState<string | null>(null);
 
   // Filter matter-scoped collections
   const matterTasks = tasks.filter((t) => t.matterId === matter.id);
@@ -154,10 +164,12 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
     { id: 'timeline', label: 'Timeline & Audit' },
   ];
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    createTask({
+    setTaskSaving(true);
+    setTaskError(null);
+    const saved = await createTask({
       title: taskTitle,
       matterId: matter.id,
       stageId: matter.currentStageId,
@@ -167,6 +179,11 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
       status: 'todo',
       dueAt: `${taskDue}T17:00:00Z`,
     });
+    setTaskSaving(false);
+    if (!saved) {
+      setTaskError('The server did not save this task. Review the notification and try again.');
+      return;
+    }
     setTaskTitle('');
     setShowNewTaskForm(false);
   };
@@ -185,6 +202,30 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
     if (!result.success) return;
     setSelectedCourtEvent(null);
     setCourtOutcomeText('');
+  };
+
+  const handleAcknowledgeHandoff = async (handoffId: string) => {
+    setHandoffError(null);
+    setAcknowledgingHandoffId(handoffId);
+    const result = await acknowledgeHandoff(handoffId);
+    setAcknowledgingHandoffId(null);
+    if (!result.success) setHandoffError(result.error || 'The handoff acknowledgment was not saved.');
+  };
+
+  const openMatterEditor = () => {
+    setEditMatterDraft({ title: matter.title, summary: matter.summary, nextAction: matter.nextAction, priority: matter.priority });
+    setEditMatterError(null);
+    setShowEditMatterModal(true);
+  };
+
+  const handleSaveMatterDetails = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSavingMatter(true);
+    setEditMatterError(null);
+    const result = await updateMatter(matter.id, editMatterDraft);
+    setSavingMatter(false);
+    if (result.success) setShowEditMatterModal(false);
+    else setEditMatterError(result.error || 'Matter details were not saved.');
   };
 
   return (
@@ -225,6 +266,9 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
 
           {/* Top Actions: Advance Stage, Close Matter */}
           <div className="flex items-center gap-2 shrink-0">
+            {isAuthenticatedLive && hasUserPermission('matter.edit') && (
+              <button type="button" onClick={openMatterEditor} className="px-3.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold shadow-md transition">Edit details</button>
+            )}
             <button
               onClick={() => setShowStageModal(true)}
               className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-semibold shadow-md transition flex items-center gap-1.5"
@@ -255,6 +299,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
 
       {/* Main Tab View Contents */}
       <div className="p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-6">
+        {handoffError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/40 p-3 text-rose-200">{handoffError}</div>}
         {/* TAB 1: OVERVIEW */}
         {selectedMatterTab === 'overview' && (
           <div className="space-y-6">
@@ -789,7 +834,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                           <div className="flex items-center gap-2">
                             <Award className="w-4 h-4 text-emerald-400 shrink-0" />
                             <div>
-                              <span className="font-bold">Partner Sign-off Verified:</span>{' '}
+                              <span className="font-bold">Partner Override Recorded:</span>{' '}
                               <span>{h.supervisorSignOff.signatureNote || 'Stage gate transition authorized'}</span>
                             </div>
                           </div>
@@ -822,11 +867,12 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                         {canAcknowledge && (
                           <button
                             type="button"
-                            onClick={() => acknowledgeHandoff(h.id)}
+                            onClick={() => void handleAcknowledgeHandoff(h.id)}
+                            disabled={acknowledgingHandoffId === h.id}
                             className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold shadow-lg flex items-center gap-2 transition shrink-0"
                           >
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>Acknowledge Receipt &amp; Accept Responsibility</span>
+                            <span>{acknowledgingHandoffId === h.id ? 'Saving acknowledgment…' : 'Acknowledge Receipt & Accept Responsibility'}</span>
                           </button>
                         )}
                       </div>
@@ -857,6 +903,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
             {showNewTaskForm && (
               <form onSubmit={handleCreateTask} className="p-4 rounded-xl bg-slate-900 border border-slate-700 space-y-3">
                 <h4 className="font-semibold text-slate-200">New Task for this Matter</h4>
+                {taskError && <div role="alert" className="text-rose-300 text-xs">{taskError}</div>}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
                     type="text"
@@ -886,9 +933,10 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
                   </button>
                   <button
                     type="submit"
+                    disabled={taskSaving}
                     className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium"
                   >
-                    Save Task
+                    {taskSaving ? 'Saving…' : 'Save Task'}
                   </button>
                 </div>
               </form>
@@ -1589,11 +1637,12 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
 
                           {canAcknowledge && (
                             <button
-                              onClick={() => acknowledgeHandoff(h.id)}
+                              onClick={() => void handleAcknowledgeHandoff(h.id)}
+                              disabled={acknowledgingHandoffId === h.id}
                               className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-1.5 shadow transition self-end sm:self-auto"
                             >
                               <CheckCircle className="w-3.5 h-3.5" />
-                              <span>Acknowledge Receipt &amp; Accept Responsibility</span>
+                              <span>{acknowledgingHandoffId === h.id ? 'Saving acknowledgment…' : 'Acknowledge Receipt & Accept Responsibility'}</span>
                             </button>
                           )}
                         </div>
@@ -1608,6 +1657,22 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
       </div>
 
       {/* Advance Stage Modal */}
+      {showEditMatterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
+          <form onSubmit={handleSaveMatterDetails} className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <h2 className="text-lg font-bold">Edit matter details</h2>
+            <label className="block text-xs text-slate-300">Matter title<input required minLength={2} maxLength={300} value={editMatterDraft.title} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, title: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>
+            <label className="block text-xs text-slate-300">Summary<textarea maxLength={10000} rows={3} value={editMatterDraft.summary} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, summary: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>
+            <label className="block text-xs text-slate-300">Next action<textarea maxLength={1500} rows={2} value={editMatterDraft.nextAction} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, nextAction: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>
+            <label className="block text-xs text-slate-300">Priority<select value={editMatterDraft.priority} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, priority: event.target.value as Matter['priority'] }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
+            {editMatterError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/40 p-3 text-rose-200">{editMatterError}</div>}
+            <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+              <button type="button" onClick={() => setShowEditMatterModal(false)} disabled={savingMatter} className="rounded-lg bg-slate-800 px-3 py-2 text-slate-200 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={savingMatter} className="rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{savingMatter ? 'Saving…' : 'Save details'}</button>
+            </div>
+          </form>
+        </div>
+      )}
       {showStageModal && (
         <StageTransitionModal
           matter={matter}

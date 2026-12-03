@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
-import { CreateMatterSchema, StageTransitionSchema } from "@kka/contracts";
+import { CreateMatterSchema, MatterUpdateSchema, StageTransitionSchema } from "@kka/contracts";
 import { CurrentUser, RequirePermissions } from "../../platform/auth/decorators";
 import type { RequestUser } from "../../platform/auth/auth.types";
 import { MattersService } from "./matters.service";
@@ -21,6 +21,12 @@ export class MattersController {
     return this.matters.list(user.firmId, { q, status, branchId, practiceArea, stageOwnerId }, user);
   }
 
+  @Get("handoffs")
+  @RequirePermissions("matter.view")
+  handoffs(@CurrentUser() user: RequestUser) {
+    return this.matters.listHandoffs(user);
+  }
+
   @Get(":id")
   @RequirePermissions("matter.view")
   get(@CurrentUser() user: RequestUser, @Param("id") id: string) {
@@ -35,8 +41,8 @@ export class MattersController {
 
   @Patch(":id")
   @RequirePermissions("matter.edit")
-  update(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: Record<string, unknown>) {
-    return this.matters.update(user, id, body);
+  update(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
+    return this.matters.update(user, id, MatterUpdateSchema.parse(body));
   }
 
   @Get(":id/stage-validation/:toStage")

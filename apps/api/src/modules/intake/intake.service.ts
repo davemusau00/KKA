@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../platform/prisma/prisma.service";
 import { AuditService } from "../../platform/audit/audit.service";
 import { NumberingService } from "../numbering/numbering.service";
@@ -40,13 +40,16 @@ export class IntakeService {
       year: new Date().getFullYear(),
       pattern: "KKA/IN/{year}/{seq:5}"
     }, client);
+    const { parties, ...intakeInput } = input;
     const intake = await client.intake.create({
       data: {
         firmId,
         intakeNumber,
-        ...input,
+        ...intakeInput,
+        ...(Array.isArray(parties) && parties.length ? { parties: { create: parties } } : {}),
         incidentDate: input.incidentDate ? new Date(input.incidentDate) : undefined
-      } as any
+      } as any,
+      include: { parties: true }
     });
     await this.audit.record({
       firmId, actorUserId: actorId, action: "intake.created",
@@ -72,9 +75,11 @@ export class IntakeService {
   }
 
   addParty(firmId: string, actorId: string, intakeId: string, input: Record<string, any>) {
-    return this.prisma.client.intakeParty.create({
+    return this.prisma.client.intake.findFirst({ where: { id: intakeId, firmId }, select: { id: true } }).then(async (intake) => {
+      if (!intake) throw new NotFoundException("Intake not found");
+      const party = await this.prisma.client.intakeParty.create({
       data: { intakeId, ...input } as any
-    }).then(async (party) => {
+      });
       await this.audit.record({
         firmId, actorUserId: actorId, action: "intake.party_added",
         entityType: "intake_party", entityId: party.id, metadata: { intakeId, role: party.role }
@@ -155,11 +160,15 @@ export class IntakeService {
   }
 
   async clearConflict(firmId: string, actorId: string, intakeId: string, notes?: string) {
+    await this.get(firmId, intakeId);
     const latest = await this.prisma.client.conflictCheck.findFirst({
       where: { intakeId },
       orderBy: { checkedAt: "desc" }
     });
     if (!latest) throw new BadRequestException("Run a conflict search first");
+    if (latest.status !== "POSSIBLE_MATCH") throw new BadRequestException("Only a possible match can be approved as a conflict override");
+    if (!notes?.trim()) throw new BadRequestException("Partner justification is required");
+    await this.requirePartnerReviewer(firmId, actorId);
     const check = await this.prisma.client.conflictCheck.update({
       where: { id: latest.id },
       data: {
@@ -180,23 +189,27 @@ export class IntakeService {
     return check;
   }
 
-  async upsertKyc(firmId: string, actorId: string, intakeId: string, input: Record<string, any>) {
+  async upsertKyc(firmId: string, actorId: string, intakeId: string, input: {
+    idDocumentType: string; idNumber: string; idVerified: boolean; kycDocumentIds: string[];
+    warrantToActSigned: boolean; retainerAgreementSigned: boolean; retainerAgreedAmount?: number;
+    retainerDepositPaid: boolean; depositReceiptRef?: string; termsAccepted: boolean;
+  }) {
     await this.get(firmId, intakeId);
     const existing = await this.prisma.client.kycRecord.findFirst({ where: { intakeId } });
     const data = {
-      idDocumentType: String(input.idDocumentType),
-      idNumber: String(input.idNumber),
-      idVerified: Boolean(input.idVerified),
-      kycDocumentIds: Array.isArray(input.kycDocumentIds) ? input.kycDocumentIds.map(String) : [],
-      warrantToActSigned: Boolean(input.warrantToActSigned),
-      retainerAgreementSigned: Boolean(input.retainerAgreementSigned),
+      idDocumentType: input.idDocumentType,
+      idNumber: input.idNumber,
+      idVerified: input.idVerified,
+      kycDocumentIds: input.kycDocumentIds,
+      warrantToActSigned: input.warrantToActSigned,
+      retainerAgreementSigned: input.retainerAgreementSigned,
       retainerAgreedAmount: input.retainerAgreedAmount,
-      retainerDepositPaid: Boolean(input.retainerDepositPaid),
-      depositReceiptRef: input.depositReceiptRef ? String(input.depositReceiptRef) : undefined,
-      termsAccepted: Boolean(input.termsAccepted),
-      partnerApproval: String(input.partnerApproval ?? "PENDING"),
-      approvedByUserId: input.partnerApproval === "APPROVED" ? actorId : undefined,
-      approvedAt: input.partnerApproval === "APPROVED" ? new Date() : undefined
+      retainerDepositPaid: input.retainerDepositPaid,
+      depositReceiptRef: input.depositReceiptRef,
+      termsAccepted: input.termsAccepted,
+      partnerApproval: "PENDING",
+      approvedByUserId: null,
+      approvedAt: null
     };
     const record = existing
       ? await this.prisma.client.kycRecord.update({ where: { id: existing.id }, data })
@@ -206,6 +219,57 @@ export class IntakeService {
       entityType: "intake", entityId: intakeId, metadata: { idVerified: record.idVerified, partnerApproval: record.partnerApproval }
     });
     return record;
+  }
+
+  async setKycApproval(firmId: string, actorId: string, intakeId: string, decision: "APPROVED" | "REJECTED" | "PENDING", notes?: string) {
+    await this.get(firmId, intakeId);
+    await this.requirePartnerReviewer(firmId, actorId);
+    const existing = await this.prisma.client.kycRecord.findFirst({ where: { intakeId } });
+    if (!existing) throw new BadRequestException("Save the KYC checklist before recording partner approval");
+    if (decision === "APPROVED" && (!existing.idVerified || !existing.warrantToActSigned || !existing.retainerAgreementSigned || !existing.termsAccepted)) {
+      throw new BadRequestException("Identity, authority to act, retainer and client terms must be complete before approval");
+    }
+    if (decision === "REJECTED" && !notes?.trim()) throw new BadRequestException("A reason is required when partner approval is rejected");
+    const record = await this.prisma.client.kycRecord.update({
+      where: { id: existing.id },
+      data: {
+        partnerApproval: decision,
+        approvedByUserId: decision === "PENDING" ? null : actorId,
+        approvedAt: decision === "PENDING" ? null : new Date()
+      }
+    });
+    await this.audit.record({
+      firmId, actorUserId: actorId, action: "intake.kyc_partner_decision",
+      entityType: "intake", entityId: intakeId, metadata: { decision, notes }
+    });
+    return record;
+  }
+
+  private async requirePartnerReviewer(firmId: string, actorId: string) {
+    const actor = await this.prisma.client.user.findFirst({
+      where: { id: actorId, firmId, status: "ACTIVE" },
+      select: { roles: { select: { role: { select: { key: true } } } } }
+    });
+    const roles: string[] = actor?.roles.map((assignment: { role: { key: string } }) => assignment.role.key.toLowerCase()) ?? [];
+    if (!roles.some((role) => ["managing_partner", "senior_partner"].includes(role))) {
+      throw new ForbiddenException("Only an active managing partner or senior partner can record this decision");
+    }
+  }
+
+  async decline(firmId: string, actorId: string, intakeId: string, reason: string) {
+    const existing = await this.prisma.client.intake.findFirst({ where: { id: intakeId, firmId } });
+    if (!existing) throw new NotFoundException("Intake not found");
+    if (existing.convertedMatterId || existing.disposition === "CONVERTED") throw new BadRequestException("Converted intakes cannot be declined");
+    const intake = await this.prisma.client.intake.update({
+      where: { id: intakeId },
+      data: { disposition: "REJECTED", notes: reason },
+      include: { parties: true, conflictChecks: { orderBy: { checkedAt: "desc" }, take: 1 }, kycRecords: true }
+    });
+    await this.audit.record({
+      firmId, actorUserId: actorId, action: "intake.declined", entityType: "intake", entityId: intakeId,
+      metadata: { reason }
+    });
+    return intake;
   }
 
   async convert(
@@ -235,7 +299,28 @@ export class IntakeService {
       const conflict = intake.conflictChecks[0];
       if (!conflict || !["CLEAR", "OVERRIDDEN_APPROVED"].includes(conflict.status)) throw new BadRequestException("Conflict clearance is required before conversion");
       const kyc = intake.kycRecords[0];
-      if (!kyc?.idVerified || !kyc.warrantToActSigned || !kyc.retainerAgreementSigned || kyc.partnerApproval !== "APPROVED") throw new BadRequestException("KYC, authority to act, retainer and partner approval must be complete");
+      if (!kyc?.idVerified || !kyc.warrantToActSigned || !kyc.retainerAgreementSigned || !kyc.termsAccepted || kyc.partnerApproval !== "APPROVED") throw new BadRequestException("Identity, authority to act, retainer, client terms and partner approval must be complete");
+
+      const branchIds = [...new Set([options.originatingBranchId, options.responsibleBranchId])];
+      const branches = await tx.branch.findMany({ where: { id: { in: branchIds }, firmId, active: true }, select: { id: true } });
+      if (branches.length !== branchIds.length) throw new BadRequestException("Originating and responsible branches must be active branches in this firm");
+
+      const assigneeIds = [...new Set([
+        options.supervisingUserId,
+        ...(options.stageOwnerId ? [options.stageOwnerId] : []),
+        ...(options.courtClerkId ? [options.courtClerkId] : []),
+        ...(options.financeContactId ? [options.financeContactId] : [])
+      ])];
+      const assignees = await tx.user.findMany({
+        where: { id: { in: assigneeIds }, firmId, status: "ACTIVE" },
+        select: { id: true, roles: { select: { role: { select: { key: true } } } } }
+      });
+      if (assignees.length !== assigneeIds.length) throw new BadRequestException("Matter assignments must be active users in this firm");
+      const supervisor = assignees.find((assignee) => assignee.id === options.supervisingUserId);
+      const supervisorRoles = supervisor?.roles.map((assignment) => assignment.role.key.toLowerCase()) ?? [];
+      if (!supervisorRoles.some((role) => ["managing_partner", "senior_partner"].includes(role))) {
+        throw new BadRequestException("The supervising user must hold a managing partner or senior partner role");
+      }
 
       let clientId = intake.clientId;
       if (!clientId) {

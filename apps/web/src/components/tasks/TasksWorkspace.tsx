@@ -42,6 +42,7 @@ export const TasksWorkspace: React.FC = () => {
     createTask,
     updateTask,
     completeTask,
+    hasUserPermission,
     setSelectedMatterId,
     setActiveWorkspace,
   } = useApp();
@@ -95,48 +96,70 @@ export const TasksWorkspace: React.FC = () => {
   const [dueAt, setDueAt] = useState(new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0]);
   const [officialDeadline, setOfficialDeadline] = useState('');
   const [selectedDependencies, setSelectedDependencies] = useState<string[]>([]);
+  const [isCreatingTask, setIsCreatingTask] = useState(false);
+  const [savingTaskId, setSavingTaskId] = useState<string | null>(null);
+  const [taskActionError, setTaskActionError] = useState<string | null>(null);
+  const [overrideReason, setOverrideReason] = useState('');
 
   // Tasks belonging to currently selected matter in creation modal
   const matterTasksForDep = tasks.filter((t) => t.matterId === matterId);
 
-  const handleStatusChange = (task: Task, newStatus: TaskStatus) => {
+  const handleStatusChange = async (task: Task, newStatus: TaskStatus) => {
+    setTaskActionError(null);
+    setSavingTaskId(task.id);
     const res = updateTask(task.id, { status: newStatus });
-    if (!res.success) {
+    const result = await res;
+    setSavingTaskId(null);
+    if (!result.success) {
       const evalResult = evaluateTaskDependencies(task, tasks);
-      setBlockedNotice({
-        task,
-        attemptedStatus: newStatus,
-        reason: res.error || 'Prerequisite tasks must be completed first.',
-        blockingTasks: evalResult.pendingDependencies,
-      });
+      if (evalResult.pendingDependencies.length) {
+        setOverrideReason('');
+        setBlockedNotice({
+          task,
+          attemptedStatus: newStatus,
+          reason: result.error || 'Prerequisite tasks must be completed first.',
+          blockingTasks: evalResult.pendingDependencies,
+        });
+      } else setTaskActionError(result.error || 'The task status was not saved.');
     }
   };
 
-  const handleToggleComplete = (task: Task) => {
+  const handleToggleComplete = async (task: Task) => {
+    setTaskActionError(null);
+    setSavingTaskId(task.id);
     if (task.status === 'completed') {
-      updateTask(task.id, { status: 'todo' }, true);
+      const result = await updateTask(task.id, { status: 'todo' });
+      setSavingTaskId(null);
+      if (!result.success) setTaskActionError(result.error || 'The task status was not saved.');
       return;
     }
     const res = completeTask(task.id);
-    if (!res.success) {
+    const result = await res;
+    setSavingTaskId(null);
+    if (!result.success) {
       const evalResult = evaluateTaskDependencies(task, tasks);
-      setBlockedNotice({
-        task,
-        attemptedStatus: 'completed',
-        reason: res.error || 'Prerequisite tasks must be completed first.',
-        blockingTasks: evalResult.pendingDependencies,
-      });
+      if (evalResult.pendingDependencies.length) {
+        setOverrideReason('');
+        setBlockedNotice({
+          task,
+          attemptedStatus: 'completed',
+          reason: result.error || 'Prerequisite tasks must be completed first.',
+          blockingTasks: evalResult.pendingDependencies,
+        });
+      } else setTaskActionError(result.error || 'The task could not be completed.');
     }
   };
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    createTask({
+    setTaskActionError(null);
+    setIsCreatingTask(true);
+    const saved = await createTask({
       title,
       description,
-      matterId,
+      matterId: matterId || undefined,
       assignedTo,
       createdBy: currentUser.id,
       priority,
@@ -145,11 +168,47 @@ export const TasksWorkspace: React.FC = () => {
       officialDeadlineAt: officialDeadline ? `${officialDeadline}T17:00:00Z` : undefined,
       dependsOnTaskIds: selectedDependencies,
     });
+    setIsCreatingTask(false);
+    if (!saved) {
+      setTaskActionError('The task was not saved. Review the server notification and correct the task details before retrying.');
+      return;
+    }
 
     setShowCreateModal(false);
     setTitle('');
     setDescription('');
     setSelectedDependencies([]);
+  };
+
+  const handlePartnerOverride = async () => {
+    if (!blockedNotice || !overrideReason.trim()) return;
+    setSavingTaskId(blockedNotice.task.id);
+    setTaskActionError(null);
+    const result = await updateTask(
+      blockedNotice.task.id,
+      { status: blockedNotice.attemptedStatus },
+      true,
+      overrideReason.trim()
+    );
+    setSavingTaskId(null);
+    if (!result.success) {
+      setTaskActionError(result.error || 'The partner override was not saved.');
+      return;
+    }
+    setBlockedNotice(null);
+    setOverrideReason('');
+  };
+
+  const handleDependencyChange = async (task: Task, dependencyIds: string[]) => {
+    setTaskActionError(null);
+    setSavingTaskId(task.id);
+    const result = await updateTask(task.id, { dependsOnTaskIds: dependencyIds });
+    setSavingTaskId(null);
+    if (!result.success) {
+      setTaskActionError(result.error || 'The dependency change was not saved.');
+      return;
+    }
+    setEditingDepTask((current) => current?.id === task.id ? { ...current, dependsOnTaskIds: dependencyIds } : current);
   };
 
   const filteredTasks = tasks.filter((t) => {
@@ -271,6 +330,12 @@ export const TasksWorkspace: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {taskActionError && (
+        <div role="alert" className="rounded-lg border border-rose-800 bg-rose-950/50 px-3 py-2 text-xs text-rose-200">
+          {taskActionError}
+        </div>
+      )}
 
       {/* Dependency Chains Map View */}
       {viewMode === 'dependencies' && (
@@ -602,9 +667,24 @@ export const TasksWorkspace: React.FC = () => {
               </div>
 
               <p className="text-slate-400 text-[11px]">
-                To proceed, mark the prerequisite tasks above as completed, or ask a Managing Partner to apply an
-                administrative override.
+                Complete the prerequisites first, or use the recorded partner override if your firm role grants that permission.
               </p>
+              {hasUserPermission('task.override_dependency') && (
+                <div className="space-y-1.5">
+                  <label htmlFor="task-override-reason" className="block text-slate-300 text-[11px] font-medium">Reason for partner override</label>
+                  <textarea
+                    id="task-override-reason"
+                    value={overrideReason}
+                    onChange={(event) => setOverrideReason(event.target.value)}
+                    maxLength={2000}
+                    rows={3}
+                    required
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-100 outline-none focus:border-amber-500"
+                    placeholder="Record why this task must proceed before its prerequisites."
+                  />
+                </div>
+              )}
+              {taskActionError && <p role="alert" className="text-rose-300 text-[11px]">{taskActionError}</p>}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
@@ -615,16 +695,14 @@ export const TasksWorkspace: React.FC = () => {
               >
                 Understood, Return
               </button>
-              {currentUser.role === 'managing_partner' && (
+              {hasUserPermission('task.override_dependency') && (
                 <button
                   type="button"
-                  onClick={() => {
-                    updateTask(blockedNotice.task.id, { status: blockedNotice.attemptedStatus }, true);
-                    setBlockedNotice(null);
-                  }}
+                  disabled={!overrideReason.trim() || savingTaskId === blockedNotice.task.id}
+                  onClick={() => void handlePartnerOverride()}
                   className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-600 text-white font-medium text-xs flex items-center gap-1"
                 >
-                  <Unlock className="w-3.5 h-3.5" /> Partner Override
+                  <Unlock className="w-3.5 h-3.5" /> {savingTaskId === blockedNotice.task.id ? 'Saving…' : 'Partner Override'}
                 </button>
               )}
             </div>
@@ -673,15 +751,14 @@ export const TasksWorkspace: React.FC = () => {
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <input
                             type="checkbox"
-                            disabled={isCircular}
+                            disabled={isCircular || savingTaskId === editingDepTask.id}
                             checked={!!isChecked}
                             onChange={(e) => {
                               const currentDeps = editingDepTask.dependsOnTaskIds || [];
                               const newDeps = e.target.checked
                                 ? [...currentDeps, candidate.id]
                                 : currentDeps.filter((id) => id !== candidate.id);
-                              updateTask(editingDepTask.id, { dependsOnTaskIds: newDeps }, true);
-                              setEditingDepTask({ ...editingDepTask, dependsOnTaskIds: newDeps });
+                              void handleDependencyChange(editingDepTask, newDeps);
                             }}
                             className="rounded border-slate-700 text-amber-600 focus:ring-amber-500 shrink-0"
                           />
@@ -734,6 +811,7 @@ export const TasksWorkspace: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {taskActionError && <p role="alert" className="rounded-lg border border-rose-800 bg-rose-950/50 px-3 py-2 text-xs text-rose-200">{taskActionError}</p>}
 
             <div>
               <label className="block text-slate-700 dark:text-slate-300 mb-1 font-medium">Task Title</label>
@@ -860,9 +938,10 @@ export const TasksWorkspace: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium"
+                disabled={isCreatingTask}
+                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium disabled:cursor-wait disabled:opacity-60"
               >
-                Create Task
+                {isCreatingTask ? 'Saving…' : 'Create Task'}
               </button>
             </div>
           </form>

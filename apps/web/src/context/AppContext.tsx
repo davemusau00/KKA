@@ -5,9 +5,7 @@ import {
   UserProfile,
   Client,
   IntakeLead,
-  IntakePartyInput,
   ConflictCheckRecord,
-  ConflictMatch,
   IntakeKycRetainer,
   Matter,
   MatterParty,
@@ -16,7 +14,6 @@ import {
   PracticeAreaWorkflow,
   WorkflowStageConfig,
   Task,
-  TaskStatus,
   Deadline,
   CalendarEvent,
   CalendarEventType,
@@ -54,7 +51,6 @@ import {
   DirectoryContact,
   StageHandoff,
   StageHandoffChecklistItem,
-  StageHandoffSupervisorSignOff,
   Branch,
   FeeNote,
   FeeNoteItem,
@@ -130,8 +126,7 @@ import {
   MOCK_SYSTEM_HEALTH,
 } from '../data/adminSeedData';
 import { evaluateTaskDependencies, canUpdateTaskStatus } from '../utils/taskDependencies';
-import { generateSequentialMatterReference } from '../utils/matterReference';
-import { directoryApi, organizationApi, usersApi, notificationsApi, healthApi, authApi, settingsApi, clientsApi, tasksApi, intakeApi, calendarApi, deadlinesApi } from '../lib/api';
+import { directoryApi, organizationApi, usersApi, notificationsApi, healthApi, authApi, settingsApi, clientsApi, tasksApi, intakeApi, calendarApi, deadlinesApi, mattersApi, mapIntakePartyInput, mapTaskFromApi, mapTaskStatusToApi } from '../lib/api';
 import { runtimeConfig } from '../config/runtime';
 import type { TourTrackKey } from '../components/onboarding/GuidedTourEngine';
 
@@ -305,21 +300,24 @@ interface AppContextType {
   deleteDirectoryContact: (id: string) => void;
 
   // Intake & Conflict Workflow Functions
-  createIntakeLead: (lead: Omit<IntakeLead, 'id' | 'createdAt' | 'disposition'>) => IntakeLead;
-  updateIntakeLead: (id: string, updates: Partial<IntakeLead>) => void;
-  runConflictSearch: (intakeId?: string, query?: string, candidateParties?: IntakePartyInput[]) => ConflictCheckRecord;
-  recordConflictClearance: (intakeId: string, status: 'clear' | 'overridden_approved', notes?: string, partnerId?: string) => void;
-  updateIntakeKycRetainer: (intakeId: string, kyc: Partial<IntakeKycRetainer>) => void;
+  createIntakeLead: (lead: Omit<IntakeLead, 'id' | 'createdAt' | 'disposition' | 'source'> & { source?: string }) => Promise<IntakeLead>;
+  runConflictSearch: (intakeId: string) => Promise<ConflictCheckRecord>;
+  recordConflictClearance: (intakeId: string, notes: string) => Promise<ConflictCheckRecord>;
+  updateIntakeKycRetainer: (intakeId: string, kyc: IntakeKycRetainer) => Promise<IntakeLead>;
+  setIntakePartnerApproval: (intakeId: string, decision: IntakeKycRetainer['partnerApproval'], notes?: string) => Promise<IntakeLead>;
+  declineIntake: (intakeId: string, reason: string) => Promise<IntakeLead>;
   convertIntakeWithWorkflow: (
     intakeId: string,
-    options?: {
-      supervisingUserId?: string;
+    options: {
+      supervisingUserId: string;
+      originatingBranchId: string;
+      responsibleBranchId: string;
       stageOwnerId?: string;
       courtClerkId?: string;
       financeContactId?: string;
       initialAction?: string;
     }
-  ) => Matter;
+  ) => Promise<Matter>;
 
   // Workflow Engine functions
   createPracticeWorkflow: (workflow: Omit<PracticeAreaWorkflow, 'id' | 'createdAt' | 'updatedAt'>) => PracticeAreaWorkflow;
@@ -330,25 +328,22 @@ interface AppContextType {
   deleteStageFromWorkflow: (workflowId: string, stageId: number) => void;
 
   // Operational Functions
-  createMatter: (data: Partial<Matter> & { clientDisplayName: string; clientPhone: string; clientNationalId: string }) => Matter;
-  updateMatter: (id: string, updates: Partial<Matter>) => void;
-  advanceMatterStage: (matterId: string, toStageId: number, newOwnerId: string, handoffNotes: string) => void;
+  updateMatter: (id: string, updates: Partial<Matter>) => Promise<{ success: boolean; error?: string }>;
+  advanceMatterStage: (matterId: string, toStageId: number, newOwnerId: string, handoffNotes: string) => Promise<{ success: boolean; error?: string }>;
   advanceMatterStageExpanded: (
     matterId: string,
     toStageId: number,
     newOwnerId: string,
     handoffNotes: string,
     options?: {
-      generateStandardTasks?: boolean;
-      handoffChecklistCompleted?: boolean;
       checklistItems?: StageHandoffChecklistItem[];
-      supervisorSignOff?: StageHandoffSupervisorSignOff;
       criticalNextAction?: string;
+      override?: boolean;
+      overrideReason?: string;
+      expectedCurrentStageId?: number;
     }
-  ) => { success: boolean; error?: string };
-  createClient: (client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>) => Client;
+  ) => Promise<{ success: boolean; error?: string }>;
   updateClient: (id: string, updates: Partial<Client>) => void;
-  convertIntakeToMatter: (intakeId: string) => void;
 
   // Domain Sub-Workflows Mutators
   updateIncidentEvidence: (matterId: string, updates: Partial<IncidentEvidenceData>) => void;
@@ -394,9 +389,9 @@ interface AppContextType {
   updateClosureAudit: (matterId: string, updates: Partial<MatterClosureAuditData>) => void;
   finalizeMatterClosureWizard: (matterId: string, audit: MatterClosureAuditData) => void;
 
-  createTask: (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>) => Task;
-  updateTask: (id: string, updates: Partial<Task>, force?: boolean) => { success: boolean; error?: string };
-  completeTask: (id: string, force?: boolean) => { success: boolean; error?: string };
+  createTask: (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Task | null>;
+  updateTask: (id: string, updates: Partial<Task>, force?: boolean, forceReason?: string) => Promise<{ success: boolean; error?: string }>;
+  completeTask: (id: string, force?: boolean, forceReason?: string) => Promise<{ success: boolean; error?: string }>;
   createCalendarEvent: (event: Omit<CalendarEvent, 'id'>) => Promise<CalendarEvent | null>;
   recordCourtOutcome: (
     eventId: string,
@@ -450,7 +445,7 @@ interface AppContextType {
   notify: (recipientId: string, title: string, message: string, category?: SystemNotification['category'], matterId?: string, urgency?: SystemNotification['urgency']) => void;
 
   // Stage Handoffs
-  acknowledgeHandoff: (handoffId: string) => void;
+  acknowledgeHandoff: (handoffId: string) => Promise<{ success: boolean; error?: string }>;
 
   // User & Branch Management
   inviteUser: (userData: Omit<UserProfile, 'id'>) => UserProfile;
@@ -947,7 +942,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (liveCheck.status !== 'ok' || !isMounted) return;
 
         // Backend is online and responsive: hydrate catalogs and operational collections
-        const [dirRes, branchRes, notifRes, meRes, clientRes, taskRes, calendarRes, deadlineRes] = await Promise.allSettled([
+        const [dirRes, branchRes, notifRes, meRes, clientRes, taskRes, calendarRes, deadlineRes, intakeRes, matterRes, handoffRes, usersRes] = await Promise.allSettled([
           directoryApi.list(),
           organizationApi.listBranches(),
           notificationsApi.list(false),
@@ -956,6 +951,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           tasksApi.list({ limit: 100 }),
           calendarApi.list(),
           deadlinesApi.list(),
+          intakeApi.list(),
+          mattersApi.list(),
+          mattersApi.listHandoffs(),
+          usersApi.list(),
         ]);
 
         if (isMounted && dirRes.status === 'fulfilled' && Array.isArray(dirRes.value) && dirRes.value.length > 0) {
@@ -979,9 +978,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setDirectoryContacts(mapped);
         }
 
-        if (isMounted && branchRes.status === 'fulfilled' && Array.isArray(branchRes.value) && branchRes.value.length > 0) {
+        if (isMounted && branchRes.status === 'fulfilled' && Array.isArray(branchRes.value)) {
           setBranches(branchRes.value.map((b) => ({
-            id: b.id as any,
+            id: b.id,
             name: b.name,
             code: b.code,
             address: b.address || '',
@@ -1023,14 +1022,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               jobTitle: (u.roleKeys && u.roleKeys[0]) || 'Advocate',
               role: ((u.roleKeys && u.roleKeys[0]) as any) || 'advocate',
               roles: (u.roleKeys as any) || ['advocate'],
-              homeBranchId: (u.homeBranchId as any) || 'branch-nairobi',
+              homeBranchId: u.homeBranchId || '',
               isActive: true,
               avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
             });
           }
         }
 
-        if (isMounted && clientRes.status === 'fulfilled' && clientRes.value?.data?.length > 0) {
+        if (isMounted && clientRes.status === 'fulfilled' && Array.isArray(clientRes.value?.data)) {
           setClients(clientRes.value.data.map((c) => ({
             id: c.id,
             clientType: c.type === 'CORPORATE' ? 'organization' : 'person',
@@ -1040,7 +1039,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             phone: c.phone || '',
             email: c.email || '',
             postalAddress: c.postalAddress || '',
-            county: c.county || 'Nairobi',
+            county: c.county || '',
             preferredContactMethod: 'phone',
             status: c.status === 'ACTIVE' ? 'active' : 'inactive',
             createdAt: c.createdAt,
@@ -1048,28 +1047,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           })));
         }
 
-        if (isMounted && taskRes.status === 'fulfilled' && taskRes.value?.data?.length > 0) {
-          const revStatusMap: Record<string, any> = {
-            TODO: 'todo',
-            IN_PROGRESS: 'in_progress',
-            IN_REVIEW: 'review',
-            COMPLETED: 'completed',
-            CANCELLED: 'cancelled',
-          };
-          setTasks(taskRes.value.data.map((t) => ({
-            id: t.id,
-            matterId: t.matterId || '',
-            title: t.title,
-            description: t.description || '',
-            assignedTo: t.assignedToId || '',
-            createdBy: t.createdById,
-            status: revStatusMap[t.status] || 'todo',
-            priority: (t.priority?.toLowerCase() as any) || 'medium',
-            dueAt: t.dueAt || new Date().toISOString(),
-            createdAt: t.createdAt,
-            updatedAt: t.updatedAt,
-            dependsOnTaskIds: [],
-          })));
+        if (isMounted && intakeRes.status === 'fulfilled' && Array.isArray(intakeRes.value)) {
+          setIntakes(intakeRes.value);
+        }
+
+        if (isMounted && matterRes.status === 'fulfilled' && Array.isArray(matterRes.value)) {
+          setMatters(matterRes.value);
+        }
+
+        if (isMounted && handoffRes.status === 'fulfilled' && Array.isArray(handoffRes.value)) {
+          setStageHandoffs(handoffRes.value);
+        }
+
+        if (isMounted && usersRes.status === 'fulfilled' && Array.isArray(usersRes.value)) {
+          const knownRoles: RoleId[] = ['managing_partner', 'senior_partner', 'advocate', 'paralegal', 'administrator', 'court_clerk', 'finance_officer', 'technical_admin'];
+          setUsers(usersRes.value.filter((user) => user.status === 'ACTIVE').map((user) => {
+            const roles = user.roleKeys
+              .map((role) => role.toLowerCase())
+              .filter((role): role is RoleId => knownRoles.includes(role as RoleId));
+            const primaryRole = roles[0] ?? 'advocate';
+            return {
+              id: user.id,
+              fullName: user.fullName,
+              email: user.email,
+              phone: user.phone ?? '',
+              jobTitle: user.jobTitle ?? primaryRole.replace('_', ' '),
+              role: primaryRole,
+              roles: roles.length ? roles : [primaryRole],
+              homeBranchId: user.homeBranchId ?? '',
+              isActive: true,
+            };
+          }));
+        }
+
+        if (isMounted && taskRes.status === 'fulfilled' && Array.isArray(taskRes.value?.data)) {
+          setTasks(taskRes.value.data.map(mapTaskFromApi));
         }
 
         if (isMounted && calendarRes.status === 'fulfilled' && Array.isArray(calendarRes.value)) {
@@ -1265,720 +1277,49 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [currentUser.id, notify]);
 
   // Matter Creation
-  const createMatter = useCallback((data: Partial<Matter> & { clientDisplayName: string; clientPhone: string; clientNationalId: string }) => {
-    const now = new Date().toISOString();
-    const practiceArea = data.practiceArea || 'Personal Injury';
-    const internalReference = generateSequentialMatterReference(practiceArea, matters);
-
-    let clientId = data.clientId;
-    if (!clientId) {
-      // Auto-create client if not existing
-      const newClient: Client = {
-        id: `cli-${Date.now()}`,
-        clientType: 'person',
-        displayName: data.clientDisplayName,
-        idNumber: data.clientNationalId || 'N/A',
-        phone: data.clientPhone,
-        email: `${data.clientDisplayName.toLowerCase().replace(/\s+/g, '.')}@example.com`,
-        status: 'active',
-        preferredContactMethod: 'phone',
-        createdAt: now,
-        updatedAt: now,
-      };
-      setClients((prev) => [newClient, ...prev]);
-      clientId = newClient.id;
-    }
-
-    const newMatter: Matter = {
-      id: `mat-${Date.now()}`,
-      internalReference,
-      title: data.title || `${data.clientDisplayName} v. Registered Owner & Driver`,
-      clientId,
-      practiceArea: data.practiceArea || 'Personal Injury',
-      matterType: data.matterType || 'Road Traffic Accident (RTA) Personal Injury',
-      workflowTemplateId: 'wf-pi-rta',
-      originatingBranchId: data.originatingBranchId || currentUser.homeBranchId,
-      responsibleBranchId: data.responsibleBranchId || currentUser.homeBranchId,
-      supervisingUserId: data.supervisingUserId || 'usr-partner',
-      currentStageId: 1, // Lead / Referral
-      openedAt: now,
-      status: 'active',
-      priority: data.priority || 'medium',
-      summary: data.summary || 'Newly opened personal injury claim.',
-      nextAction: 'Complete intake checklist and verify incident police abstract.',
-      courtProceedingIds: [],
-      assignedUserIds: [currentUser.id, data.supervisingUserId || 'usr-partner'],
-      lastActivityAt: now,
-    };
-
-    setMatters((prev) => [newMatter, ...prev]);
-
-    // Create automatic initial task
-    const initialTask: Task = {
-      id: `tsk-${Date.now()}`,
-      title: `Complete intake checklist for ${newMatter.internalReference}`,
-      description: 'Collect identification copy, signed retainer agreement, and occurrence book / police details.',
-      matterId: newMatter.id,
-      stageId: 1,
-      assignedTo: currentUser.id,
-      createdBy: currentUser.id,
-      priority: 'high',
-      status: 'todo',
-      dueAt: new Date(Date.now() + 2 * 86400000).toISOString(),
-      createdAt: now,
-      updatedAt: now,
-    };
-    setTasks((prev) => [initialTask, ...prev]);
-
-    // Create dedicated matter channel
-    const matterChannel: CommunicationChannel = {
-      id: `chn-${newMatter.id}`,
-      type: 'matter',
-      name: `${newMatter.internalReference}: ${newMatter.title.substring(0, 30)}...`,
-      description: `Matter communication log for ${newMatter.internalReference}`,
-      matterId: newMatter.id,
-      memberUserIds: [currentUser.id, 'usr-partner'],
-    };
-    setChannels((prev) => [...prev, matterChannel]);
-
-    logAudit('matter.created', 'matter', newMatter.id, newMatter.id, { internalReference, title: newMatter.title });
-    notify(data.supervisingUserId || 'usr-partner', 'New Matter Opened', `${currentUser.fullName} opened matter ${internalReference}`, 'assignment', newMatter.id);
-
-    if (!isOnline) {
-      queueMutation('task', 'create', { matterId: newMatter.id, title: initialTask.title });
-    }
-
-    return newMatter;
-  }, [matters.length, currentUser, isOnline, logAudit, notify, queueMutation]);
-
   // Update Matter
-  const updateMatter = useCallback((id: string, updates: Partial<Matter>) => {
-    setMatters((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, ...updates, lastActivityAt: new Date().toISOString() } : m))
-    );
-    logAudit('matter.updated', 'matter', id, id, updates);
-  }, [logAudit]);
+  const updateMatter = useCallback(async (id: string, updates: Partial<Matter>) => {
+    const current = matters.find((matter) => matter.id === id);
+    if (!current) return { success: false, error: 'Matter is not loaded. Refresh and try again.' };
+    try {
+      const saved = await mattersApi.update(id, {
+        ...(updates.title !== undefined ? { title: updates.title } : {}),
+        ...(updates.responsibleBranchId !== undefined ? { responsibleBranchId: updates.responsibleBranchId } : {}),
+        ...(updates.supervisingUserId !== undefined ? { supervisingUserId: updates.supervisingUserId } : {}),
+        ...(updates.currentStageOwnerId !== undefined ? { currentStageOwnerId: updates.currentStageOwnerId } : {}),
+        ...(updates.courtClerkId !== undefined ? { courtClerkId: updates.courtClerkId } : {}),
+        ...(updates.financeContactId !== undefined ? { financeContactId: updates.financeContactId } : {}),
+        ...(updates.priority !== undefined ? { priority: updates.priority.toUpperCase() } : {}),
+        ...(updates.summary !== undefined ? { summary: updates.summary } : {}),
+        ...(updates.nextAction !== undefined ? { nextAction: updates.nextAction } : {}),
+        expectedUpdatedAt: current.updatedAt,
+      });
+      setMatters((previous) => previous.map((matter) => matter.id === id ? saved : matter));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Matter changes were not saved.' };
+    }
+  }, [matters]);
 
   // Advance Stage with Handoff
-  const advanceMatterStage = useCallback((matterId: string, toStageId: number, newOwnerId: string, handoffNotes: string) => {
-    const targetMatter = matters.find((m) => m.id === matterId);
-    if (!targetMatter) return;
-
-    const fromStageId = targetMatter.currentStageId;
-    const now = new Date().toISOString();
-
-    // Match workflow stage configuration from practiceWorkflows
-    const targetWf = practiceWorkflows.find(
-      (w) => w.practiceArea.toLowerCase() === targetMatter.practiceArea.toLowerCase()
-    ) || practiceWorkflows[0];
-    const targetStageConfig = targetWf?.stages.find((s) => s.id === toStageId);
-    const stageName = targetStageConfig?.name || WORKFLOW_STAGES_PI.find((s) => s.id === toStageId)?.name || 'Next Stage';
-
-    setMatters((prev) =>
-      prev.map((m) =>
-        m.id === matterId
-          ? {
-              ...m,
-              currentStageId: toStageId,
-              supervisingUserId: newOwnerId,
-              assignedUserIds: Array.from(new Set([...m.assignedUserIds, newOwnerId])),
-              lastActivityAt: now,
-              nextAction: `Stage ${toStageId}: ${stageName} in progress.`,
-            }
-          : m
-      )
-    );
-
-    // Create primary stage handoff task for new owner
-    const handoffTask: Task = {
-      id: `tsk-${Date.now()}`,
-      title: `Execute Stage ${toStageId}: ${stageName}`,
-      description: `Handoff notes from ${currentUser.fullName}: ${handoffNotes}`,
-      matterId,
-      stageId: toStageId,
-      assignedTo: newOwnerId,
-      createdBy: currentUser.id,
-      priority: 'high',
-      status: 'todo',
-      dueAt: new Date(Date.now() + (targetStageConfig?.targetDurationDays || 7) * 86400000).toISOString(),
-      createdAt: now,
-      updatedAt: now,
-      dependsOnTaskIds: [],
-    };
-
-    const newTasksToAdd: Task[] = [handoffTask];
-
-    // Automatically provision stage-specific tasks defined in workflow template
-    if (targetStageConfig?.autoCreateTasks && targetStageConfig.autoCreateTasks.length > 0) {
-      targetStageConfig.autoCreateTasks.forEach((tpl, idx) => {
-        // Resolve assignee: if role matches newOwner or default to newOwnerId
-        const autoTask: Task = {
-          id: `tsk-auto-${Date.now()}-${idx + 1}`,
-          title: tpl.title,
-          description: `Auto-generated workflow checklist task for Stage ${toStageId} (${stageName}). Role: ${tpl.role}`,
-          matterId,
-          stageId: toStageId,
-          assignedTo: newOwnerId,
-          createdBy: currentUser.id,
-          priority: tpl.priority,
-          status: 'todo',
-          dueAt: new Date(Date.now() + tpl.dueInDays * 86400000).toISOString(),
-          createdAt: now,
-          updatedAt: now,
-          dependsOnTaskIds: idx > 0 ? [handoffTask.id] : [],
-        };
-        newTasksToAdd.push(autoTask);
+  const advanceMatterStage = useCallback(async (matterId: string, toStageId: number, newOwnerId: string, handoffNotes: string) => {
+    const currentMatter = matters.find((matter) => matter.id === matterId);
+    if (!currentMatter) return { success: false, error: 'Matter is not loaded. Refresh and try again.' };
+    try {
+      const saved = await mattersApi.transition(matterId, {
+        toStageNumber: toStageId,
+        expectedCurrentStageId: currentMatter.currentStageId,
+        newOwnerUserId: newOwnerId,
+        handoffNotes,
+        override: false,
       });
+      setMatters((previous) => previous.map((matter) => matter.id === matterId ? saved : matter));
+      try { setStageHandoffs(await mattersApi.listHandoffs()); } catch { /* refreshed on next hydration */ }
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'The stage handoff was not saved.' };
     }
-
-    setTasks((prev) => [...newTasksToAdd, ...prev]);
-
-    // Create first-class StageHandoff record
-    const newHandoff: StageHandoff = {
-      id: `hnd-${Date.now()}`,
-      matterId,
-      fromStageId,
-      toStageId,
-      fromUserId: currentUser.id,
-      toUserId: newOwnerId,
-      handoffNotes: handoffNotes || `Stage transition from Stage ${fromStageId} to Stage ${toStageId} (${stageName})`,
-      criticalNextAction: `Execute Stage ${toStageId}: ${stageName}`,
-      checklistCompleted: true,
-      createdAt: now,
-      ...(newOwnerId === currentUser.id
-        ? { acknowledgedAt: now, acknowledgedByUserId: currentUser.id }
-        : {}),
-    };
-    setStageHandoffs((prev) => [newHandoff, ...prev]);
-
-    logAudit('matter.stage_changed', 'handoff', matterId, matterId, {
-      fromStage: fromStageId,
-      toStage: toStageId,
-      newOwner: newOwnerId,
-      notes: handoffNotes,
-      autoTasksCreated: newTasksToAdd.length,
-    });
-
-    notify(
-      newOwnerId,
-      `Matter Reassigned (Stage ${toStageId})`,
-      `${currentUser.fullName} transferred ${targetMatter.internalReference} (${stageName}) to you. Notes: ${handoffNotes}`,
-      'assignment',
-      matterId,
-      'urgent'
-    );
-  }, [matters, practiceWorkflows, currentUser, logAudit, notify]);
-
-  // Intake & Conflict Workflow Functions
-  const createIntakeLead = useCallback((leadData: Omit<IntakeLead, 'id' | 'createdAt' | 'disposition'>): IntakeLead => {
-    const now = new Date().toISOString();
-    const newIntake: IntakeLead = {
-      ...leadData,
-      id: `intake-${Date.now()}`,
-      disposition: 'inquiry',
-      potentialParties: leadData.potentialParties || [],
-      createdAt: now,
-    };
-
-    // Perform initial automatic conflict search
-    const candidateParties: IntakePartyInput[] = [
-      {
-        id: `pt-${Date.now()}-1`,
-        name: newIntake.clientName,
-        role: 'plaintiff',
-        idOrRegNumber: newIntake.nationalId,
-        phone: newIntake.phone,
-        email: newIntake.email,
-      },
-      ...(newIntake.potentialParties || []),
-    ];
-
-    const matches: ConflictMatch[] = [];
-    candidateParties.forEach((cand) => {
-      const q = cand.name.trim().toLowerCase();
-      if (!q || q.length < 3) return;
-
-      // 1. Check against clients
-      clients.forEach((c) => {
-        if (c.displayName.toLowerCase().includes(q)) {
-          matches.push({
-            id: `cm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            partyName: cand.name,
-            matchedEntity: c.displayName,
-            matchedRole: 'Existing Client',
-            matchType: 'exact_name',
-            severity: 'high',
-            details: `Name closely matches active client record: ${c.displayName} (${c.idNumber || 'No ID'}).`,
-          });
-        }
-      });
-
-      // 2. Check against matter parties (especially adverse parties)
-      parties.forEach((p) => {
-        if (p.name.toLowerCase().includes(q) || (p.organizationName && p.organizationName.toLowerCase().includes(q))) {
-          const matchedMatter = matters.find((m) => m.id === p.matterId);
-          const isAdverse = p.partyType === 'defendant' || p.partyType === 'insurer' || p.partyType === 'advocate_opposing';
-          matches.push({
-            id: `cm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            partyName: cand.name,
-            matchedEntity: p.name,
-            matchedMatterId: p.matterId,
-            matchedMatterRef: matchedMatter?.internalReference,
-            matchedMatterTitle: matchedMatter?.title,
-            matchedRole: p.partyType,
-            matchType: isAdverse ? 'adverse_party' : 'exact_name',
-            severity: isAdverse ? 'critical' : 'high',
-            details: `Matched ${p.partyType} in Matter ${matchedMatter?.internalReference || p.matterId} (${matchedMatter?.title || ''}).`,
-          });
-        }
-      });
-    });
-
-    const conflictRecord: ConflictCheckRecord = {
-      id: `conf-${Date.now()}`,
-      intakeId: newIntake.id,
-      checkedByUserId: currentUser.id,
-      checkedAt: now,
-      status: matches.length > 0 ? (matches.some((m) => m.severity === 'critical') ? 'conflict_detected' : 'possible_match') : 'clear',
-      partiesSearched: candidateParties.map((p) => p.name),
-      matchesFound: matches,
-    };
-
-    newIntake.conflictCheck = conflictRecord;
-    setIntakes((prev) => [newIntake, ...prev]);
-    logAudit('intake.created', 'client', newIntake.id, undefined, {
-      clientName: newIntake.clientName,
-      conflictStatus: conflictRecord.status,
-    });
-
-    intakeApi.create({
-      clientName: leadData.clientName, phone: leadData.phone, email: leadData.email || undefined,
-      practiceArea: leadData.practiceArea, briefDescription: leadData.briefDescription, source: leadData.source,
-      assignedOwnerId: leadData.assignedIntakeOwnerId || undefined,
-      incidentDate: leadData.incidentDate ? new Date(leadData.incidentDate).toISOString() : undefined,
-    }).then(async (created) => {
-      if (created?.id) {
-        setIntakes((prev) =>
-          prev.map((i) => (i.id === newIntake.id ? { ...i, id: created.id } : i))
-        );
-      }
-    }).catch((err) => {
-      console.warn('Backend intake sync offline/queued:', err);
-    });
-
-    if (conflictRecord.status !== 'clear') {
-      notify(
-        'usr-partner',
-        'Potential Conflict Detected on Intake',
-        `Intake "${newIntake.clientName}" triggered ${matches.length} conflict match(es). Partner review required.`,
-        'system',
-        undefined,
-        'urgent'
-      );
-    }
-
-    return newIntake;
-  }, [clients, parties, matters, currentUser.id, logAudit, notify]);
-
-  const updateIntakeLead = useCallback((id: string, updates: Partial<IntakeLead>) => {
-    setIntakes((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
-    );
-  }, []);
-
-  const runConflictSearch = useCallback((intakeId?: string, query?: string, candidateParties?: IntakePartyInput[]): ConflictCheckRecord => {
-    const now = new Date().toISOString();
-    const searchParties: { name: string; idOrReg?: string; phone?: string; role?: string }[] = [];
-
-    if (candidateParties && candidateParties.length > 0) {
-      candidateParties.forEach((p) => searchParties.push({ name: p.name, idOrReg: p.idOrRegNumber, phone: p.phone, role: p.role }));
-    }
-    if (query && query.trim()) {
-      searchParties.push({ name: query.trim() });
-    }
-
-    const matches: ConflictMatch[] = [];
-
-    searchParties.forEach((item) => {
-      const qName = item.name.toLowerCase().trim();
-      if (!qName || qName.length < 2) return;
-
-      // Scan clients
-      clients.forEach((c) => {
-        if (c.displayName.toLowerCase().includes(qName)) {
-          matches.push({
-            id: `cm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            partyName: item.name,
-            matchedEntity: c.displayName,
-            matchedRole: 'Active Client',
-            matchType: 'exact_name',
-            severity: 'high',
-            details: `Matches client record (${c.phone}, ID: ${c.idNumber}). Retained on ${c.createdAt.slice(0, 10)}.`,
-          });
-        }
-      });
-
-      // Scan matter parties
-      parties.forEach((p) => {
-        const matchName = p.name.toLowerCase().includes(qName) || (p.organizationName && p.organizationName.toLowerCase().includes(qName));
-        if (matchName) {
-          const mat = matters.find((m) => m.id === p.matterId);
-          const isAdverse = ['defendant', 'insurer', 'advocate_opposing'].includes(p.partyType);
-          matches.push({
-            id: `cm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            partyName: item.name,
-            matchedEntity: p.name,
-            matchedMatterId: p.matterId,
-            matchedMatterRef: mat?.internalReference,
-            matchedMatterTitle: mat?.title,
-            matchedRole: p.partyType,
-            matchType: isAdverse ? 'adverse_party' : 'exact_name',
-            severity: isAdverse ? 'critical' : 'high',
-            details: `Entity is recorded as ${p.partyType.toUpperCase()} in active matter ${mat?.internalReference || ''} (${mat?.title || ''}).`,
-          });
-        }
-      });
-
-      // Scan vehicles in incident evidence
-      Object.entries(incidentEvidence).forEach(([matId, evData]) => {
-        const typedEv = evData as IncidentEvidenceData;
-        typedEv?.vehicles?.forEach((v) => {
-          if (
-            v.registrationNumber.toLowerCase().replace(/\s+/g, '').includes(qName.replace(/\s+/g, '')) ||
-            v.ownerName.toLowerCase().includes(qName) ||
-            v.insuranceCompany.toLowerCase().includes(qName)
-          ) {
-            const mat = matters.find((m) => m.id === matId);
-            matches.push({
-              id: `cm-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              partyName: item.name,
-              matchedEntity: `${v.registrationNumber} - ${v.ownerName} (${v.insuranceCompany})`,
-              matchedMatterId: matId,
-              matchedMatterRef: mat?.internalReference,
-              matchedMatterTitle: mat?.title,
-              matchedRole: 'Vehicle / Insured in PI Matter',
-              matchType: 'vehicle_reg',
-              severity: 'high',
-              details: `Matched vehicle ${v.registrationNumber} registered to ${v.ownerName} under policy ${v.policyNumber}.`,
-            });
-          }
-        });
-      });
-    });
-
-    const record: ConflictCheckRecord = {
-      id: `conf-${Date.now()}`,
-      intakeId,
-      checkedByUserId: currentUser.id,
-      checkedAt: now,
-      status: matches.length === 0 ? 'clear' : matches.some((m) => m.severity === 'critical') ? 'conflict_detected' : 'possible_match',
-      partiesSearched: searchParties.map((p) => p.name),
-      matchesFound: matches,
-    };
-
-    if (intakeId) {
-      setIntakes((prev) =>
-        prev.map((i) => (i.id === intakeId ? { ...i, conflictCheck: record } : i))
-      );
-    }
-
-    return record;
-  }, [clients, parties, matters, incidentEvidence, currentUser.id]);
-
-  const recordConflictClearance = useCallback((intakeId: string, status: 'clear' | 'overridden_approved', notes?: string, partnerId?: string) => {
-    const now = new Date().toISOString();
-    setIntakes((prev) =>
-      prev.map((i) => {
-        if (i.id !== intakeId) return i;
-        const updatedCheck: ConflictCheckRecord = {
-          ...(i.conflictCheck || {
-            id: `conf-${Date.now()}`,
-            checkedByUserId: currentUser.id,
-            checkedAt: now,
-            partiesSearched: [i.clientName],
-            matchesFound: [],
-          }),
-          status,
-          clearanceNotes: notes,
-          clearedByPartnerId: partnerId || currentUser.id,
-          clearedAt: now,
-        };
-        return {
-          ...i,
-          conflictCheck: updatedCheck,
-        };
-      })
-    );
-    logAudit('intake.conflict_cleared', 'client', intakeId, undefined, { status, notes });
-  }, [currentUser.id, logAudit]);
-
-  const updateIntakeKycRetainer = useCallback((intakeId: string, kycUpdates: Partial<IntakeKycRetainer>) => {
-    setIntakes((prev) =>
-      prev.map((i) => {
-        if (i.id !== intakeId) return i;
-        const currentKyc: IntakeKycRetainer = i.kycRetainer || {
-          idDocumentType: 'National ID',
-          idNumber: i.nationalId || '',
-          idVerified: false,
-          kycDocuments: [],
-          warrantToActSigned: false,
-          retainerAgreementSigned: false,
-          retainerAgreedAmount: 50000,
-          retainerDepositPaid: false,
-          termsAccepted: false,
-          partnerApproval: 'pending',
-        };
-        return {
-          ...i,
-          kycRetainer: {
-            ...currentKyc,
-            ...kycUpdates,
-          },
-        };
-      })
-    );
-  }, []);
-
-  const convertIntakeWithWorkflow = useCallback((
-    intakeId: string,
-    options?: {
-      supervisingUserId?: string;
-      stageOwnerId?: string;
-      courtClerkId?: string;
-      financeContactId?: string;
-      initialAction?: string;
-    }
-  ): Matter => {
-    const lead = intakes.find((i) => i.id === intakeId);
-    if (!lead) throw new Error('Intake lead not found');
-
-    const now = new Date().toISOString();
-
-    // 1. Create client
-    const newClient: Client = {
-      id: `cli-${Date.now()}`,
-      clientType: 'person',
-      displayName: lead.clientName,
-      idNumber: lead.nationalId || lead.kycRetainer?.idNumber || 'Pending ID Capture',
-      phone: lead.phone,
-      email: lead.email || `${lead.clientName.toLowerCase().replace(/\s+/g, '.')}@client.ke`,
-      preferredContactMethod: 'phone',
-      status: 'active',
-      notes: `Converted from prospective lead (${lead.source}). Incident: ${lead.briefDescription}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-    setClients((prev) => [newClient, ...prev]);
-
-    const internalReference = generateSequentialMatterReference('Personal Injury', matters);
-
-    const supUserId = options?.supervisingUserId || 'usr-partner';
-    const stageWorkerId = options?.stageOwnerId || currentUser.id;
-    const courtClerkId = options?.courtClerkId || 'usr-clerk';
-    const financeContactId = options?.financeContactId || 'usr-finance';
-
-    const newMatter: Matter = {
-      id: `mat-${Date.now()}`,
-      internalReference,
-      title: `${lead.clientName} v. Registered Owner & Insurer`,
-      clientId: newClient.id,
-      practiceArea: 'Personal Injury',
-      matterType: 'Road Traffic Accident (RTA) Personal Injury',
-      workflowTemplateId: 'wf-pi-rta',
-      originatingBranchId: currentUser.homeBranchId,
-      responsibleBranchId: currentUser.homeBranchId,
-      supervisingUserId: supUserId,
-      currentStageOwnerId: stageWorkerId,
-      courtClerkId,
-      financeContactId,
-      currentStageId: 2, // Intake & Acceptance
-      openedAt: now,
-      status: 'active',
-      priority: 'high',
-      summary: lead.briefDescription,
-      nextAction: options?.initialAction || 'Execute Retainer Agreement and Warrant to Act.',
-      courtProceedingIds: [],
-      assignedUserIds: Array.from(new Set([supUserId, stageWorkerId, courtClerkId, financeContactId])),
-      lastActivityAt: now,
-    };
-    setMatters((prev) => [newMatter, ...prev]);
-
-    // 3. Populate initial Matter Parties
-    const initialParties: MatterParty[] = [
-      {
-        id: `mpt-${Date.now()}-1`,
-        matterId: newMatter.id,
-        partyType: 'plaintiff',
-        name: lead.clientName,
-        phone: lead.phone,
-        email: lead.email,
-        roleDescription: 'Claimant / Injured Pedestrian',
-      },
-    ];
-
-    if (lead.potentialParties && lead.potentialParties.length > 0) {
-      lead.potentialParties.forEach((pp, idx) => {
-        initialParties.push({
-          id: `mpt-${Date.now()}-${idx + 2}`,
-          matterId: newMatter.id,
-          partyType: pp.role === 'defendant' ? 'defendant' : pp.role === 'insurer' ? 'insurer' : 'third_party',
-          name: pp.name,
-          phone: pp.phone,
-          email: pp.email,
-          roleDescription: pp.notes || `${pp.role.toUpperCase()} captured during initial intake`,
-        });
-      });
-    }
-    setParties((prev) => [...initialParties, ...prev]);
-
-    // 4. Initialize Sub-Workflow seed files for this matter
-    setIncidentEvidence((prev) => ({
-      ...prev,
-      [newMatter.id]: {
-        incident: {
-          date: lead.incidentDate,
-          time: '10:00 AM',
-          location: lead.incidentLocation || 'Nairobi Area',
-          description: lead.briefDescription,
-          obNumber: 'OB Pending',
-          policeStation: 'Pending Police Abstract',
-          investigatingOfficer: 'Pending Assignment',
-        },
-        vehicles: [],
-        witnesses: [],
-        exhibits: [],
-      },
-    }));
-
-    setMedicalCases((prev) => ({
-      ...prev,
-      [newMatter.id]: {
-        injuries: [],
-        medicalProviders: [],
-        treatmentEpisodes: [],
-        p3Form: {
-          issuedByDoctor: 'Pending Police Surgeon',
-          policeStationRef: 'Pending',
-          dateExamined: now.slice(0, 10),
-          degreeOfHarm: 'Harm',
-          status: 'requested',
-        },
-        imagingAndRecords: [],
-        medicalReportRequests: [],
-      },
-    }));
-
-    setLiabilityQuantums((prev) => ({
-      ...prev,
-      [newMatter.id]: {
-        liability: {
-          claimantPercent: 100,
-          defendantPercent: 0,
-          contributoryNegligenceAlleged: false,
-          supportingEvidence: [],
-          weaknesses: [],
-          advocateOpinion: 'Initial intake assessment pending investigation.',
-        },
-        damages: {
-          generalDamages: 0,
-          specialDamages: [],
-          futureMedicalExpenses: 0,
-          lossOfEarnings: 0,
-          lossOfEarningCapacity: 0,
-          otherHeads: [],
-          totalEstimatedClaimValue: 0,
-        },
-      },
-    }));
-
-    // 5. Create Matter Collaboration Channel
-    const newChannel: CommunicationChannel = {
-      id: `chn-${Date.now()}`,
-      matterId: newMatter.id,
-      name: `#${internalReference.replace(/\//g, '-')}-general`,
-      description: `Operational Channel for ${lead.clientName} PI Claim`,
-      type: 'matter',
-      memberUserIds: [supUserId, stageWorkerId, courtClerkId, financeContactId],
-    };
-    setChannels((prev) => [newChannel, ...prev]);
-
-    const welcomeMsg: ChannelMessage = {
-      id: `msg-${Date.now()}`,
-      channelId: newChannel.id,
-      senderId: 'usr-admin',
-      text: `✨ Matter ${internalReference} officially opened by ${currentUser.fullName}. Supervisor: ${supUserId}, Current Stage Lead: ${stageWorkerId}. All stage transitions and operational briefs will post here.`,
-      createdAt: now,
-    };
-    setMessages((prev) => [welcomeMsg, ...prev]);
-
-    // 6. Create initial Stage 2 tasks
-    const initTasks: Task[] = [
-      {
-        id: `tsk-init-${Date.now()}-1`,
-        title: 'Sign Warrant to Act & Client Retainer Agreement',
-        description: 'Ensure client signs formal Warrant to Act and executes advocate-client fee agreement.',
-        matterId: newMatter.id,
-        stageId: 2,
-        assignedTo: stageWorkerId,
-        createdBy: currentUser.id,
-        priority: 'high',
-        status: 'todo',
-        dueAt: new Date(Date.now() + 3 * 86400000).toISOString(),
-        dependsOnTaskIds: [],
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: `tsk-init-${Date.now()}-2`,
-        title: 'Apply for Certified Police Abstract & P3 Form',
-        description: 'Dispatch clerk to traffic police station to obtain certified abstract with sketch map.',
-        matterId: newMatter.id,
-        stageId: 3,
-        assignedTo: courtClerkId,
-        createdBy: currentUser.id,
-        priority: 'high',
-        status: 'todo',
-        dueAt: new Date(Date.now() + 5 * 86400000).toISOString(),
-        dependsOnTaskIds: [],
-        createdAt: now,
-        updatedAt: now,
-      },
-    ];
-    setTasks((prev) => [...initTasks, ...prev]);
-
-    // 7. Update intake disposition
-    setIntakes((prev) =>
-      prev.map((i) =>
-        i.id === intakeId
-          ? {
-              ...i,
-              disposition: 'converted',
-              convertedMatterId: newMatter.id,
-              convertedClientId: newClient.id,
-            }
-          : i
-      )
-    );
-
-    logAudit('intake.converted_with_workflow', 'matter', newMatter.id, newMatter.id, {
-      internalReference,
-      clientName: lead.clientName,
-      supervisingUserId: supUserId,
-      currentStageOwnerId: stageWorkerId,
-    });
-
-    notify(
-      supUserId,
-      'New Matter Opened & Assigned',
-      `${currentUser.fullName} opened ${internalReference} (${lead.clientName}). You are the Supervising Partner.`,
-      'assignment',
-      newMatter.id,
-      'urgent'
-    );
-
-    return newMatter;
-  }, [intakes, matters, currentUser, logAudit, notify]);
-
+  }, [matters]);
   // Stage Transition Expanded Workflow
   const advanceMatterStageExpanded = useCallback((
     matterId: string,
@@ -1986,119 +1327,136 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     newOwnerId: string,
     handoffNotes: string,
     options?: {
-      generateStandardTasks?: boolean;
-      handoffChecklistCompleted?: boolean;
       checklistItems?: StageHandoffChecklistItem[];
-      supervisorSignOff?: StageHandoffSupervisorSignOff;
       criticalNextAction?: string;
+      override?: boolean;
+      overrideReason?: string;
+      expectedCurrentStageId?: number;
     }
-  ): { success: boolean; error?: string } => {
-    const targetMatter = matters.find((m) => m.id === matterId);
-    if (!targetMatter) return { success: false, error: 'Matter not found' };
+  ): Promise<{ success: boolean; error?: string }> => {
+    const currentMatter = matters.find((matter) => matter.id === matterId);
+    if (!currentMatter) return Promise.resolve({ success: false, error: 'Matter is not loaded. Refresh and try again.' });
 
-    const fromStageId = targetMatter.currentStageId;
-    const now = new Date().toISOString();
-
-    const currentWf = practiceWorkflows.find((w) => w.id === targetMatter.workflowTemplateId) || practiceWorkflows[0];
-    const targetStageConfig = currentWf?.stages.find((s) => s.id === toStageId);
-    const stageName = targetStageConfig?.name || `Stage ${toStageId}`;
-
-    // Update matter stage while keeping supervising partner intact
-    setMatters((prev) =>
-      prev.map((m) => {
-        if (m.id !== matterId) return m;
-        return {
-          ...m,
-          currentStageId: toStageId,
-          currentStageOwnerId: newOwnerId,
-          nextAction: `[Stage ${toStageId}: ${stageName}] ${handoffNotes || 'Stage active'}`,
-          lastActivityAt: now,
-          assignedUserIds: Array.from(new Set([...m.assignedUserIds, newOwnerId, m.supervisingUserId])),
-        };
-      })
-    );
-
-    // Create first-class StageHandoff record
-    const newHandoff: StageHandoff = {
-      id: `hnd-${Date.now()}`,
-      matterId,
-      fromStageId,
-      toStageId,
-      fromUserId: currentUser.id,
-      toUserId: newOwnerId,
-      handoffNotes: handoffNotes || `Stage transition from Stage ${fromStageId} to Stage ${toStageId} (${stageName})`,
-      criticalNextAction: options?.criticalNextAction || `Execute Stage ${toStageId}: ${stageName}`,
-      checklistCompleted: options?.handoffChecklistCompleted ?? true,
-      checklistItems: options?.checklistItems || [],
-      supervisorSignOff: options?.supervisorSignOff,
-      createdAt: now,
-      ...(newOwnerId === currentUser.id
-        ? { acknowledgedAt: now, acknowledgedByUserId: currentUser.id }
-        : {}),
-    };
-    setStageHandoffs((prev) => [newHandoff, ...prev]);
-
-    // Create Handoff acknowledgment task
-    const handoffTask: Task = {
-      id: `tsk-handoff-${Date.now()}`,
-      title: `Handoff Review: Stage ${fromStageId} → ${toStageId} (${stageName})`,
-      description: `Stage transfer handoff notes from ${currentUser.fullName}: "${handoffNotes}"`,
-      matterId,
-      stageId: toStageId,
-      assignedTo: newOwnerId,
-      createdBy: currentUser.id,
-      priority: 'high',
-      status: 'todo',
-      dueAt: new Date(Date.now() + 2 * 86400000).toISOString(),
-      createdAt: now,
-      updatedAt: now,
-      dependsOnTaskIds: [],
-    };
-
-    const newTasksToAdd: Task[] = [handoffTask];
-
-    if (options?.generateStandardTasks !== false && targetStageConfig?.autoCreateTasks && targetStageConfig.autoCreateTasks.length > 0) {
-      targetStageConfig.autoCreateTasks.forEach((tpl, idx) => {
-        const autoTask: Task = {
-          id: `tsk-auto-${Date.now()}-${idx + 1}`,
-          title: tpl.title,
-          description: `Auto-generated checklist task for Stage ${toStageId} (${stageName}).`,
-          matterId,
-          stageId: toStageId,
-          assignedTo: newOwnerId,
-          createdBy: currentUser.id,
-          priority: tpl.priority,
-          status: 'todo',
-          dueAt: new Date(Date.now() + tpl.dueInDays * 86400000).toISOString(),
-          createdAt: now,
-          updatedAt: now,
-          dependsOnTaskIds: idx > 0 ? [handoffTask.id] : [],
-        };
-        newTasksToAdd.push(autoTask);
-      });
-    }
-
-    setTasks((prev) => [...newTasksToAdd, ...prev]);
-
-    logAudit('matter.stage_advanced', 'handoff', matterId, matterId, {
-      fromStage: fromStageId,
-      toStage: toStageId,
-      newOwner: newOwnerId,
+    return mattersApi.transition(matterId, {
+      toStageNumber: toStageId,
+      expectedCurrentStageId: options?.expectedCurrentStageId ?? currentMatter.currentStageId,
+      newOwnerUserId: newOwnerId,
       handoffNotes,
-      autoTasksCreated: newTasksToAdd.length,
+      criticalNextAction: options?.criticalNextAction,
+      checklistItems: options?.checklistItems?.map((item, index) => ({
+        key: `handoff_${index + 1}`,
+        label: item.text,
+        completed: item.completed,
+      })),
+      override: options?.override ?? false,
+      overrideReason: options?.overrideReason,
+    }).then(async (savedMatter) => {
+      setMatters((previous) => previous.map((matter) => matter.id === matterId ? savedMatter : matter));
+      try {
+        setStageHandoffs(await mattersApi.listHandoffs());
+      } catch {
+        // The transition response is canonical; refresh the handoff list on the next hydration.
+      }
+      return { success: true };
+    }).catch((error: unknown) => ({
+      success: false,
+      error: error instanceof Error ? error.message : 'The stage handoff was not saved.',
+    }));
+  }, [matters]);
+
+  const createIntakeLead = useCallback(async (leadData: Omit<IntakeLead, 'id' | 'createdAt' | 'disposition' | 'source'> & { source?: string }) => {
+    const created = await intakeApi.create({
+      clientName: leadData.clientName,
+      phone: leadData.phone,
+      practiceArea: leadData.practiceArea,
+      briefDescription: leadData.briefDescription,
+      ...(leadData.source ? { source: leadData.source } : {}),
+      ...(leadData.referrerName ? { referrerName: leadData.referrerName } : {}),
+      ...(leadData.email ? { email: leadData.email } : {}),
+      ...(leadData.nationalId ? { nationalId: leadData.nationalId } : {}),
+      ...(leadData.incidentDate ? { incidentDate: leadData.incidentDate } : {}),
+      ...(leadData.incidentLocation ? { incidentLocation: leadData.incidentLocation } : {}),
+      ...(leadData.assignedIntakeOwnerId ? { assignedOwnerId: leadData.assignedIntakeOwnerId } : {}),
+      ...(leadData.notes ? { notes: leadData.notes } : {}),
+      parties: (leadData.potentialParties ?? []).map(mapIntakePartyInput),
     });
+    setIntakes((previous) => [created, ...previous.filter((intake) => intake.id !== created.id)]);
+    return created;
+  }, []);
 
-    notify(
-      newOwnerId,
-      `Matter Stage Advanced (${stageName})`,
-      `${currentUser.fullName} transferred ${targetMatter.internalReference} to you for Stage ${toStageId}. Notes: ${handoffNotes}`,
-      'assignment',
-      matterId,
-      'urgent'
-    );
+  const runConflictSearch = useCallback(async (intakeId: string) => {
+    const conflictCheck = await intakeApi.runConflictSearch(intakeId);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId ? { ...intake, conflictCheck } : intake));
+    return conflictCheck;
+  }, []);
 
-    return { success: true };
-  }, [matters, practiceWorkflows, currentUser, logAudit, notify]);
+  const recordConflictClearance = useCallback(async (intakeId: string, notes: string) => {
+    const conflictCheck = await intakeApi.overrideConflict(intakeId, notes);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId ? { ...intake, conflictCheck } : intake));
+    return conflictCheck;
+  }, []);
+
+  const updateIntakeKycRetainer = useCallback(async (intakeId: string, kyc: IntakeKycRetainer) => {
+    await intakeApi.updateKyc(intakeId, kyc);
+    const updated = await intakeApi.get(intakeId);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId ? updated : intake));
+    return updated;
+  }, []);
+
+  const setIntakePartnerApproval = useCallback(async (intakeId: string, decision: IntakeKycRetainer['partnerApproval'], notes?: string) => {
+    await intakeApi.setKycApproval(intakeId, decision === 'approved' ? 'APPROVED' : decision === 'declined' ? 'REJECTED' : 'PENDING', notes);
+    const updated = await intakeApi.get(intakeId);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId ? updated : intake));
+    return updated;
+  }, []);
+
+  const declineIntake = useCallback(async (intakeId: string, reason: string) => {
+    const updated = await intakeApi.decline(intakeId, reason);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId ? updated : intake));
+    return updated;
+  }, []);
+
+  const convertIntakeWithWorkflow = useCallback(async (
+    intakeId: string,
+    options: {
+      supervisingUserId: string;
+      originatingBranchId: string;
+      responsibleBranchId: string;
+      stageOwnerId?: string;
+      courtClerkId?: string;
+      financeContactId?: string;
+      initialAction?: string;
+    }
+  ) => {
+    const matter = await intakeApi.convertToMatter(intakeId, options);
+    setMatters((previous) => [matter, ...previous.filter((item) => item.id !== matter.id)]);
+    setIntakes((previous) => previous.map((intake) => intake.id === intakeId
+      ? { ...intake, disposition: 'converted', convertedMatterId: matter.id, convertedClientId: matter.clientId }
+      : intake));
+    try {
+      const clients = await clientsApi.list({ limit: 100 });
+      if (Array.isArray(clients.data)) {
+        setClients(clients.data.map((client) => ({
+          id: client.id,
+          clientType: client.type === 'CORPORATE' ? 'organization' : 'person',
+          displayName: client.displayName,
+          idNumber: client.idNumber || '',
+          kraPin: client.kraPin || '',
+          phone: client.phone || '',
+          email: client.email || '',
+          postalAddress: client.postalAddress || '',
+          county: client.county || '',
+          preferredContactMethod: 'phone',
+          status: client.status === 'ACTIVE' ? 'active' : 'inactive',
+          createdAt: client.createdAt,
+          updatedAt: client.updatedAt,
+        })));
+      }
+    } catch {
+      // The conversion response is canonical; client list refresh can retry on the next hydration.
+    }
+    return matter;
+  }, []);
 
   // Sub-Workflow State Mutators
   const updateIncidentEvidence = useCallback((matterId: string, updates: Partial<IncidentEvidenceData>) => {
@@ -2490,36 +1848,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     );
   }, [currentUser.id, logAudit, notify]);
 
-  // Client operations
-  const createClient = useCallback((clientData: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const now = new Date().toISOString();
-    const pendingClient: Client = {
-      ...clientData,
-      id: `pending-client-${Date.now()}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    clientsApi.create({
-      type: clientData.clientType === 'organization' ? 'CORPORATE' : 'INDIVIDUAL',
-      displayName: clientData.displayName,
-      primaryPhone: clientData.phone,
-      primaryEmail: clientData.email || undefined,
-      idNumber: clientData.idNumber || undefined,
-      kraPin: clientData.kraPin || undefined,
-      postalAddress: clientData.postalAddress || undefined,
-    }).then((created) => {
-      if (created?.id) {
-        setClients((prev) => [{ ...pendingClient, id: created.id, updatedAt: created.updatedAt, createdAt: created.createdAt }, ...prev]);
-        logAudit('client.created', 'client', created.id, undefined, { name: created.displayName });
-      }
-    }).catch((err) => {
-      notify(currentUser.id, 'Client was not saved', 'The server rejected the client record. No local record was created.', 'system', undefined, 'urgent');
-    });
-
-    return pendingClient;
-  }, [currentUser.id, logAudit, notify]);
-
+  // Client updates are supported here. New clients enter through intake conversion.
   const updateClient = useCallback((id: string, updates: Partial<Client>) => {
     clientsApi.update(id, {
       displayName: updates.displayName,
@@ -2535,105 +1864,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     });
   }, [currentUser.id, notify]);
 
-  // Convert Intake to Matter
-  const convertIntakeToMatter = useCallback((intakeId: string) => {
-    const lead = intakes.find((i) => i.id === intakeId);
-    if (!lead) return;
-
-    const now = new Date().toISOString();
-    // 1. Create client
-    const newClient: Client = {
-      id: `cli-${Date.now()}`,
-      clientType: 'person',
-      displayName: lead.clientName,
-      idNumber: 'Pending ID Capture',
-      phone: lead.phone,
-      email: lead.email || `${lead.clientName.toLowerCase().replace(/\s+/g, '.')}@example.com`,
-      preferredContactMethod: 'phone',
-      status: 'active',
-      notes: `Converted from prospective lead (${lead.source}). Incident: ${lead.briefDescription}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-    setClients((prev) => [newClient, ...prev]);
-
-    // 2. Open Matter
-    const currentYear = new Date().getFullYear();
-    const nextSeq = (matters.length + 1).toString().padStart(5, '0');
-    const internalReference = `KKC/PI/${currentYear}/${nextSeq}`;
-
-    const newMatter: Matter = {
-      id: `mat-${Date.now()}`,
-      internalReference,
-      title: `${lead.clientName} v. Registered Owner & Insurer`,
-      clientId: newClient.id,
-      practiceArea: 'Personal Injury',
-      matterType: 'Road Traffic Accident (RTA) Personal Injury',
-      workflowTemplateId: 'wf-pi-rta',
-      originatingBranchId: currentUser.homeBranchId,
-      responsibleBranchId: currentUser.homeBranchId,
-      supervisingUserId: currentUser.id,
-      currentStageId: 2, // Intake / Acceptance
-      openedAt: now,
-      status: 'active',
-      priority: 'high',
-      summary: lead.briefDescription,
-      nextAction: 'Execute Retainer Agreement and Warrant to Act.',
-      courtProceedingIds: [],
-      assignedUserIds: [currentUser.id, 'usr-partner'],
-      lastActivityAt: now,
-    };
-    setMatters((prev) => [newMatter, ...prev]);
-
-    // 3. Mark intake as converted
-    setIntakes((prev) =>
-      prev.map((i) =>
-        i.id === intakeId
-          ? { ...i, disposition: 'converted', convertedMatterId: newMatter.id, convertedClientId: newClient.id }
-          : i
-      )
-    );
-
-    logAudit('intake.converted', 'matter', newMatter.id, newMatter.id, {
-      intakeId,
-      internalReference,
-      clientName: lead.clientName,
-    });
-    notify('usr-partner', 'Intake Converted to Matter', `${currentUser.fullName} converted intake ${lead.clientName} to ${internalReference}`, 'assignment', newMatter.id);
-  }, [intakes, matters.length, currentUser, logAudit, notify]);
-
   // Task Operations
-  const createTask = useCallback((taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const now = new Date().toISOString();
-    const pendingTask: Task = {
-      ...taskData,
-      id: `pending-task-${Date.now()}`,
-      dependsOnTaskIds: taskData.dependsOnTaskIds || [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    tasksApi.create({
-      title: taskData.title,
-      description: taskData.description,
-      priority: taskData.priority ? (taskData.priority.toUpperCase() as any) : 'MEDIUM',
-      assignedToId: taskData.assignedTo,
-      matterId: taskData.matterId,
-      dueDate: taskData.dueAt,
-    }).then((created) => {
-      if (created?.id) {
-        const savedTask: Task = { ...pendingTask, id: created.id, createdAt: created.createdAt, updatedAt: created.updatedAt, status: (created.status?.toLowerCase() as TaskStatus) || pendingTask.status };
-        setTasks((prev) => [savedTask, ...prev]);
-        logAudit('task.created', 'task', savedTask.id, savedTask.matterId, { title: savedTask.title });
-        if (savedTask.assignedTo !== currentUser.id) notify(savedTask.assignedTo, 'New Task Assigned', `${currentUser.fullName} assigned you: "${savedTask.title}"`, 'assignment', savedTask.matterId);
-      }
-    }).catch((err) => {
-      notify(currentUser.id, 'Task was not saved', 'The server rejected the task. No local task was created.', 'system', taskData.matterId, 'urgent');
-    });
+  const createTask = useCallback(async (taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt'>): Promise<Task | null> => {
+    try {
+      const created = await tasksApi.create({
+        title: taskData.title,
+        description: taskData.description,
+        priority: taskData.priority.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL',
+        assignedToId: taskData.assignedTo,
+        reviewerId: taskData.reviewerId,
+        matterId: taskData.matterId,
+        stageNumber: taskData.stageId,
+        startAt: taskData.startAt,
+        dueAt: taskData.dueAt,
+        officialDeadlineAt: taskData.officialDeadlineAt,
+        dependencyIds: taskData.dependsOnTaskIds ?? [],
+      });
+      const savedTask = mapTaskFromApi(created);
+      setTasks((previous) => [savedTask, ...previous.filter((task) => task.id !== savedTask.id)]);
+      return savedTask;
+    } catch (error) {
+      notify(currentUser.id, 'Task was not saved', error instanceof Error ? error.message : 'The server rejected the task. No local task was created.', 'system', taskData.matterId, 'urgent');
+      return null;
+    }
+  }, [notify]);
 
-    return pendingTask;
-  }, [currentUser, logAudit, notify, isOnline, queueMutation]);
-
-  const updateTask = useCallback((id: string, updates: Partial<Task>, force: boolean = false): { success: boolean; error?: string } => {
+  const updateTask = useCallback(async (id: string, updates: Partial<Task>, force: boolean = false, forceReason?: string): Promise<{ success: boolean; error?: string }> => {
     const currentTask = tasks.find((t) => t.id === id);
     if (!currentTask) return { success: false, error: 'Task not found' };
 
@@ -2653,34 +1909,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     }
 
-    const statusMap: Record<string, any> = {
-      todo: 'TODO', in_progress: 'IN_PROGRESS', review: 'IN_REVIEW',
-      completed: 'COMPLETED', cancelled: 'CANCELLED',
-    };
-    if (updates.status) {
-      const backendStatus = statusMap[updates.status] || 'TODO';
-      tasksApi.setStatus(id, backendStatus).then(() => {
-        setTasks((prev) => prev.map((t) => t.id === id ? { ...t, ...updates, updatedAt: new Date().toISOString() } : t));
-      }).catch(() => {
-        notify(currentUser.id, 'Task was not updated', 'The server rejected the status change. The task remains unchanged.', 'system', currentTask.matterId, 'urgent');
-      });
-    } else {
-      tasksApi.update(id, {
-        title: updates.title,
-        description: updates.description,
-        assignedToId: updates.assignedTo,
-        priority: updates.priority?.toUpperCase() as any,
-        dueDate: updates.dueAt,
-      }).then(() => {
-        setTasks((prev) => prev.map((t) => t.id === id ? { ...t, ...updates, updatedAt: new Date().toISOString() } : t));
-      }).catch(() => {
-        notify(currentUser.id, 'Task was not updated', 'The server rejected the change. The task remains unchanged.', 'system', currentTask.matterId, 'urgent');
-      });
+    try {
+      const saved = updates.status
+        ? await tasksApi.setStatus(id, {
+            status: mapTaskStatusToApi(updates.status),
+            blockedReason: updates.blockedReason,
+            force,
+            forceReason,
+          })
+        : await tasksApi.update(id, {
+            title: updates.title,
+            description: updates.description,
+            assignedToId: updates.assignedTo,
+            reviewerId: updates.reviewerId,
+            priority: updates.priority?.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' | undefined,
+            startAt: updates.startAt,
+            dueAt: updates.dueAt,
+            officialDeadlineAt: updates.officialDeadlineAt,
+            dependencyIds: updates.dependsOnTaskIds,
+          });
+      const savedTask = mapTaskFromApi(saved);
+      setTasks((previous) => previous.map((task) => task.id === id ? savedTask : task));
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The server rejected the task change.';
+      notify(currentUser.id, 'Task was not updated', message, 'system', currentTask.matterId, 'urgent');
+      return { success: false, error: message };
     }
-    return { success: true };
   }, [tasks, currentUser.id, notify]);
 
-  const completeTask = useCallback((id: string, force: boolean = false): { success: boolean; error?: string } => {
+  const completeTask = useCallback(async (id: string, force: boolean = false, forceReason?: string): Promise<{ success: boolean; error?: string }> => {
     const currentTask = tasks.find((t) => t.id === id);
     if (!currentTask) return { success: false, error: 'Task not found' };
 
@@ -2699,15 +1957,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     }
 
-    tasksApi.setStatus(id, 'COMPLETED').then(() => {
-      const now = new Date().toISOString();
-      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: 'completed', completedAt: now, updatedAt: now } : t)));
-      logAudit('task.completed', 'task', id);
-    }).catch(() => {
-      notify(currentUser.id, 'Task was not completed', 'The server rejected completion. The task remains unchanged.', 'system', currentTask.matterId, 'urgent');
-    });
-    return { success: true };
-  }, [tasks, currentUser.id, logAudit, notify]);
+    try {
+      const saved = await tasksApi.setStatus(id, {
+        status: 'COMPLETED',
+        force,
+        forceReason,
+      });
+      const savedTask = mapTaskFromApi(saved);
+      setTasks((previous) => previous.map((task) => task.id === id ? savedTask : task));
+      return { success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The server rejected completion. The task remains unchanged.';
+      notify(currentUser.id, 'Task was not completed', message, 'system', currentTask.matterId, 'urgent');
+      return { success: false, error: message };
+    }
+  }, [tasks, currentUser.id, notify]);
 
   // Calendar Operations
   const createCalendarEvent = useCallback(async (eventData: Omit<CalendarEvent, 'id'>): Promise<CalendarEvent | null> => {
@@ -2757,7 +2021,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [currentUser.id, googleConnected, logAudit, notify]);
 
   const recordCourtOutcome = useCallback(
-    (
+    async (
       eventId: string,
       status: CourtEventStatus,
       outcomeNotes: string,
@@ -2770,7 +2034,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
     ): Promise<{ success: boolean; error?: string }> => {
       const event = calendarEvents.find((e) => e.id === eventId);
-      if (!event) return Promise.resolve({ success: false, error: 'Court event not found' });
+      if (!event) return { success: false, error: 'Court event not found' };
 
       if (!runtimeConfig.enableDemoMode) {
         const asIso = (date: string, hour: string) => date.includes('T') ? new Date(date).toISOString() : `${date}T${hour}:00.000Z`;
@@ -2802,14 +2066,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             }, ...prev.filter((current) => current.id !== response.deadline.id)]);
           }
           if (response.task) {
-            const statusMap: Record<string, TaskStatus> = { TODO: 'todo', IN_PROGRESS: 'in_progress', BLOCKED: 'blocked', IN_REVIEW: 'waiting_review', COMPLETED: 'completed', CANCELLED: 'cancelled' };
-            setTasks((prev) => [{
-              id: response.task.id, matterId: response.task.matterId || undefined, calendarEventId: response.task.calendarEventId || undefined,
-              title: response.task.title, description: response.task.description || undefined, assignedTo: response.task.assignedToId,
-              createdBy: response.task.createdById, priority: response.task.priority.toLowerCase(), status: statusMap[response.task.status] || 'todo',
-              dueAt: response.task.dueAt, officialDeadlineAt: response.task.officialDeadlineAt || undefined,
-              createdAt: response.task.createdAt, updatedAt: response.task.updatedAt, dependsOnTaskIds: [],
-            }, ...prev.filter((current) => current.id !== response.task.id)]);
+            const savedTask = mapTaskFromApi(response.task);
+            setTasks((prev) => [savedTask, ...prev.filter((current) => current.id !== savedTask.id)]);
           }
           return { success: true };
         }).catch((error) => ({ success: false, error: error instanceof Error ? error.message : 'The server rejected the court outcome.' }));
@@ -2903,7 +2161,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           const targetTimestamp = isNaN(dlTimestamp) ? Date.now() + 86400000 : dlTimestamp - 3 * 86400000;
           const draftingDueDate = new Date(targetTimestamp).toISOString().split('T')[0];
 
-          createTask({
+          const savedTask = await createTask({
             matterId: event.matterId,
             title: workflowAutomation.draftingTaskTitle || `Draft & Prepare Pleadings/Submissions for ${event.title}`,
             assignedTo: event.assignedUserId,
@@ -2914,18 +2172,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             description: `Prepare filings and required documents compliant with court directions: "${outcomeNotes}". Official court deadline is ${workflowAutomation.filingDeadlineDate}.`,
             stageId: 10,
           });
-
-          notify(
-            event.assignedUserId,
-            'Court Filing Deadline & Prep Task Generated',
-            `Court ordered deadline on ${workflowAutomation.filingDeadlineDate}. Preparation task assigned.`,
-            'deadline',
-            event.matterId,
-            'urgent'
-          );
+          if (savedTask) {
+            notify(
+              event.assignedUserId,
+              'Court Filing Deadline & Prep Task Generated',
+              `Court ordered deadline on ${workflowAutomation.filingDeadlineDate}. Preparation task assigned.`,
+              'deadline',
+              event.matterId,
+              'urgent'
+            );
+          } else {
+            return { success: false, error: 'The court outcome was recorded, but the related preparation task was not saved.' };
+          }
         }
       }
-      return Promise.resolve({ success: true });
+      return { success: true };
     },
     [calendarEvents, currentUser.id, logAudit, notify, createTask]
   );
@@ -3416,18 +2677,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const effectivePermissions = runtimeConfig.enableDemoMode ? getEffectivePermissions(currentUser, rolePermissionsMap) : new Set(serverPermissions as PermissionKey[]);
 
   // Stage Handoff Acknowledgment
-  const acknowledgeHandoff = useCallback((handoffId: string) => {
-    const now = new Date().toISOString();
-    setStageHandoffs((prev) =>
-      prev.map((h) =>
-        h.id === handoffId
-          ? { ...h, acknowledgedAt: now, acknowledgedByUserId: currentUser.id }
-          : h
-      )
-    );
-    logAudit('matter.stage_handoff_acknowledged', 'handoff', handoffId);
-    notify(currentUser.id, 'Handoff Acknowledged', 'Stage responsibility accepted.', 'assignment');
-  }, [currentUser.id, logAudit, notify]);
+  const acknowledgeHandoff = useCallback(async (handoffId: string) => {
+    try {
+      const saved = await mattersApi.acknowledgeHandoff(handoffId);
+      setStageHandoffs((previous) => previous.map((handoff) => handoff.id === handoffId ? saved : handoff));
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'The handoff acknowledgment was not saved.' };
+    }
+  }, []);
 
   // User & Staff Management
   const inviteUser = useCallback((userData: Omit<UserProfile, 'id'>): UserProfile => {
@@ -4122,7 +3380,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateUserBranch,
         createBranch,
         updateBranch,
-        createMatter,
         updateMatter,
         advanceMatterStage,
         // Domain legal workflows state
@@ -4141,10 +3398,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         closureAudits,
         // Domain workflow methods
         createIntakeLead,
-        updateIntakeLead,
         runConflictSearch,
         recordConflictClearance,
         updateIntakeKycRetainer,
+        setIntakePartnerApproval,
+        declineIntake,
         convertIntakeWithWorkflow,
         advanceMatterStageExpanded,
         updateIncidentEvidence,
@@ -4176,9 +3434,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteDirectoryContact,
         theme,
         toggleTheme,
-        createClient,
         updateClient,
-        convertIntakeToMatter,
         createTask,
         updateTask,
         completeTask,

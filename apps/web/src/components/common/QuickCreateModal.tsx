@@ -1,42 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { X, Briefcase, User, CheckSquare, Calendar, DollarSign, UserPlus, AlertCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Briefcase, CheckSquare, Calendar, DollarSign, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 export const QuickCreateModal: React.FC = () => {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
   const {
     isQuickCreateOpen,
     setIsQuickCreateOpen,
-    createMatter,
-    createClient,
     createTask,
     createCalendarEvent,
     createExpenseRequest,
     matters,
     users,
     currentUser,
-    setSelectedMatterId,
     setActiveWorkspace,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'matter' | 'task' | 'court' | 'expense' | 'client'>('matter');
+  const [activeTab, setActiveTab] = useState<'intake' | 'task' | 'court' | 'expense'>('intake');
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isTaskSaving, setIsTaskSaving] = useState(false);
 
   // Form states
-  // 1. Matter
-  const [mTitle, setMTitle] = useState('');
-  const [mClientName, setMClientName] = useState('');
-  const [mClientPhone, setMClientPhone] = useState('');
-  const [mClientIdNumber, setMClientIdNumber] = useState('');
-  const [mSummary, setMSummary] = useState('');
-  const [mPriority, setMPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('high');
-
-  // 2. Task
+  // Task
   const [tTitle, setTTitle] = useState('');
   const [tMatterId, setTMatterId] = useState(matters[0]?.id || '');
   const [tAssignee, setTAssignee] = useState(currentUser.id);
@@ -45,7 +30,7 @@ export const QuickCreateModal: React.FC = () => {
   const [tPriority, setTPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [tDescription, setTDescription] = useState('');
 
-  // 3. Court Event
+  // Court event
   const [cTitle, setCTitle] = useState('');
   const [cMatterId, setCMatterId] = useState(matters[0]?.id || '');
   const [cDate, setCDate] = useState(new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0]);
@@ -54,54 +39,24 @@ export const QuickCreateModal: React.FC = () => {
   const [cAssignee, setCAssignee] = useState(currentUser.id);
   const [cNotes, setCNotes] = useState('');
 
-  // 4. Expense
+  // Expense
   const [eMatterId, setEMatterId] = useState(matters[0]?.id || '');
   const [eAmount, setEAmount] = useState('2500');
   const [eCategory, setECategory] = useState<any>('process_server');
   const [eDescription, setEDescription] = useState('Process server facilitation fee for personal service');
   const [ePaymentSource, setEPaymentSource] = useState<'Petty Cash' | 'Office Bank Account'>('Petty Cash');
 
-  // 5. Client
-  const [cliName, setCliName] = useState('');
-  const [cliPhone, setCliPhone] = useState('');
-  const [cliIdNum, setCliIdNum] = useState('');
-  const [cliEmail, setCliEmail] = useState('');
-  const [cliAddress, setCliAddress] = useState('');
-
   if (!isQuickCreateOpen) return null;
 
-  const handleCreateMatter = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!mClientName.trim() || !mClientPhone.trim()) {
-      setError('Client Name and Phone number are required.');
-      return;
-    }
-    const newMatter = createMatter({
-      title: mTitle.trim() || `${mClientName} v. Registered Owner & Driver`,
-      clientDisplayName: mClientName,
-      clientPhone: mClientPhone,
-      clientNationalId: mClientIdNumber || 'Pending ID',
-      summary: mSummary || 'Newly opened personal injury claim file.',
-      priority: mPriority,
-      originatingBranchId: currentUser.homeBranchId,
-      responsibleBranchId: currentUser.homeBranchId,
-      supervisingUserId: currentUser.id,
-    });
-    setSuccessMessage(`Matter ${newMatter.internalReference} successfully created!`);
-    setTimeout(() => {
-      setIsQuickCreateOpen(false);
-      setSelectedMatterId(newMatter.id);
-      setActiveWorkspace('matters');
-    }, 600);
-  };
-
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tTitle.trim()) {
       setError('Task title is required.');
       return;
     }
-    createTask({
+    setIsTaskSaving(true);
+    setError(null);
+    const saved = await createTask({
       title: tTitle,
       matterId: tMatterId || undefined,
       assignedTo: tAssignee,
@@ -112,6 +67,11 @@ export const QuickCreateModal: React.FC = () => {
       officialDeadlineAt: tOfficialDeadline ? `${tOfficialDeadline}T17:00:00Z` : undefined,
       description: tDescription,
     });
+    setIsTaskSaving(false);
+    if (!saved) {
+      setError('The task was not saved. Review the server notification and correct the task details before retrying.');
+      return;
+    }
     setSuccessMessage('Task successfully diarized!');
     setTimeout(() => {
       setIsQuickCreateOpen(false);
@@ -169,29 +129,6 @@ export const QuickCreateModal: React.FC = () => {
     }, 600);
   };
 
-  const handleCreateClient = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cliName.trim() || !cliPhone.trim()) {
-      setError('Client Name and Phone number are required.');
-      return;
-    }
-    createClient({
-      clientType: 'person',
-      displayName: cliName,
-      phone: cliPhone,
-      idNumber: cliIdNum || 'Pending',
-      email: cliEmail || `${cliName.toLowerCase().replace(/\s+/g, '.')}@example.com`,
-      physicalAddress: cliAddress,
-      preferredContactMethod: 'phone',
-      status: 'active',
-    });
-    setSuccessMessage('Client profile saved!');
-    setTimeout(() => {
-      setIsQuickCreateOpen(false);
-      setActiveWorkspace('clients');
-    }, 600);
-  };
-
   if (!isQuickCreateOpen) return null;
 
   return (
@@ -216,12 +153,12 @@ export const QuickCreateModal: React.FC = () => {
         {/* Tab Selection */}
         <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-950/50 px-3 overflow-x-auto text-xs font-medium">
           <button
-            onClick={() => { setActiveTab('matter'); setError(null); }}
+            onClick={() => { setActiveTab('intake'); setError(null); }}
             className={`flex items-center gap-1.5 px-3 py-2.5 border-b-2 transition whitespace-nowrap ${
-              activeTab === 'matter' ? 'border-amber-600 text-amber-700 dark:border-amber-500 dark:text-amber-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              activeTab === 'intake' ? 'border-amber-600 text-amber-700 dark:border-amber-500 dark:text-amber-400 font-semibold' : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
-            <Briefcase className="w-3.5 h-3.5" /> New Matter
+            <Briefcase className="w-3.5 h-3.5" /> New Intake
           </button>
           <button
             onClick={() => { setActiveTab('task'); setError(null); }}
@@ -247,14 +184,6 @@ export const QuickCreateModal: React.FC = () => {
           >
             <DollarSign className="w-3.5 h-3.5" /> Expense
           </button>
-          <button
-            onClick={() => { setActiveTab('client'); setError(null); }}
-            className={`flex items-center gap-1.5 px-3 py-2.5 border-b-2 transition whitespace-nowrap ${
-              activeTab === 'client' ? 'border-amber-500 text-amber-400' : 'border-transparent text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <UserPlus className="w-3.5 h-3.5" /> Client
-          </button>
         </div>
 
         {/* Form Body */}
@@ -272,100 +201,15 @@ export const QuickCreateModal: React.FC = () => {
             </div>
           )}
 
-          {/* New Matter Form */}
-          {activeTab === 'matter' && (
-            <form onSubmit={handleCreateMatter} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Client Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. John Mwangi Kinyanjui"
-                    value={mClientName}
-                    onChange={(e) => setMClientName(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Client Mobile Phone *</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="+254 7XX XXX XXX"
-                    value={mClientPhone}
-                    onChange={(e) => setMClientPhone(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
+          {activeTab === 'intake' && (
+            <div className="space-y-4 rounded-xl border border-amber-700/50 bg-amber-950/20 p-4 text-xs">
+              <div className="font-semibold text-amber-200">New matters must pass the intake checks first.</div>
+              <p className="text-slate-300">Create an enquiry, run the firm conflict search, complete client identity and retainer records, and obtain the required partner decision. The matter opens only after the server confirms those gates.</p>
+              <div className="flex justify-end">
+                <button type="button" onClick={() => { setIsQuickCreateOpen(false); setActiveWorkspace('clients'); }} className="rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-500">Open Intake workspace</button>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">National ID / Passport No.</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 29384756"
-                    value={mClientIdNumber}
-                    onChange={(e) => setMClientIdNumber(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Matter Priority</label>
-                  <select
-                    value={mPriority}
-                    onChange={(e) => setMPriority(e.target.value as any)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:border-amber-500 outline-none"
-                  >
-                    <option value="medium">Medium Priority</option>
-                    <option value="high">High Priority</option>
-                    <option value="critical">Critical / Urgent</option>
-                    <option value="low">Low Priority</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Matter Title / Cause</label>
-                <input
-                  type="text"
-                  placeholder="e.g. John Mwangi v. Super Metro SACCO & Another"
-                  value={mTitle}
-                  onChange={(e) => setMTitle(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Incident Summary & Accident Facts</label>
-                <textarea
-                  rows={3}
-                  placeholder="Brief details of incident date, vehicle registration, police abstract, and injuries..."
-                  value={mSummary}
-                  onChange={(e) => setMSummary(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none resize-none"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsQuickCreateOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium transition flex items-center gap-1.5 shadow-lg shadow-amber-900/20"
-                >
-                  <Briefcase className="w-3.5 h-3.5" /> Open & Activate Matter
-                </button>
-              </div>
-            </form>
+            </div>
           )}
-
           {/* New Task Form */}
           {activeTab === 'task' && (
             <form onSubmit={handleCreateTask} className="space-y-4 text-xs">
@@ -457,9 +301,10 @@ export const QuickCreateModal: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isTaskSaving}
                   className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium transition flex items-center gap-1.5"
                 >
-                  <CheckSquare className="w-3.5 h-3.5" /> Save Task
+                  <CheckSquare className="w-3.5 h-3.5" /> {isTaskSaving ? 'Saving…' : 'Save Task'}
                 </button>
               </div>
             </form>
@@ -669,85 +514,6 @@ export const QuickCreateModal: React.FC = () => {
             </form>
           )}
 
-          {/* New Client Form */}
-          {activeTab === 'client' && (
-            <form onSubmit={handleCreateClient} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Full Legal Name *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Lucy Muthoni Gathoni"
-                    value={cliName}
-                    onChange={(e) => setCliName(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Primary Mobile Phone *</label>
-                  <input
-                    type="tel"
-                    required
-                    placeholder="+254 7XX XXX XXX"
-                    value={cliPhone}
-                    onChange={(e) => setCliPhone(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">National ID Number</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 29384756"
-                    value={cliIdNum}
-                    onChange={(e) => setCliIdNum(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-medium mb-1">Email Address</label>
-                  <input
-                    type="email"
-                    placeholder="client@example.com"
-                    value={cliEmail}
-                    onChange={(e) => setCliEmail(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-slate-300 font-medium mb-1">Physical / Postal Residence</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Ruiru, Kiambu / P.O. Box 102 Nairobi"
-                  value={cliAddress}
-                  onChange={(e) => setCliAddress(e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:border-amber-500 outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsQuickCreateOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium transition flex items-center gap-1.5"
-                >
-                  <User className="w-3.5 h-3.5" /> Save Client Record
-                </button>
-              </div>
-            </form>
-          )}
         </div>
       </div>
     </div>

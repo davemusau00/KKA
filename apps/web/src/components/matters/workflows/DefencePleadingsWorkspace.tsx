@@ -39,6 +39,7 @@ export const DefencePleadingsWorkspace: React.FC<Props> = ({ matter }) => {
   const [pleadingsClosedDate, setPleadingsClosedDate] = useState('');
   const [closureNotes, setClosureNotes] = useState('');
   const [taskCreated, setTaskCreated] = useState(false);
+  const [isTaskSaving, setIsTaskSaving] = useState(false);
 
   const stageTasks = tasks.filter(
     (t) => t.matterId === matter.id && t.stageId === 11
@@ -62,8 +63,10 @@ export const DefencePleadingsWorkspace: React.FC<Props> = ({ matter }) => {
     }
   };
 
-  const handleCreateCloseTask = () => {
-    createTask({
+  const handleCreateCloseTask = async () => {
+    if (isTaskSaving || taskCreated) return;
+    setIsTaskSaving(true);
+    const saved = await createTask({
       title: 'Confirm Pleadings Closed — Defence Stage Complete',
       description: `Pleadings have been exchanged. Confirm closure to advance to Pre-Trial. Notes: ${closureNotes}`,
       matterId: matter.id,
@@ -74,7 +77,8 @@ export const DefencePleadingsWorkspace: React.FC<Props> = ({ matter }) => {
       status: 'todo',
       dueAt: new Date(Date.now() + 3 * 86400000).toISOString(),
     });
-    setTaskCreated(true);
+    setIsTaskSaving(false);
+    if (saved) setTaskCreated(true);
   };
 
   return (
@@ -195,10 +199,11 @@ export const DefencePleadingsWorkspace: React.FC<Props> = ({ matter }) => {
           <button
             type="button"
             onClick={handleCreateCloseTask}
+            disabled={isTaskSaving || taskCreated}
             className="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white font-semibold text-xs transition flex items-center gap-1.5"
           >
             <CheckCircle className="w-4 h-4" />
-            Mark Pleadings Closed
+            {isTaskSaving ? 'Saving…' : taskCreated ? 'Task Created' : 'Mark Pleadings Closed'}
           </button>
           {taskCreated && (
             <span className="flex items-center gap-1 text-emerald-400 text-xs">

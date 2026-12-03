@@ -40,6 +40,7 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   // Matters
   { key: 'matter.view', label: 'View Matters', category: 'Matters', description: 'Read matter files, proceedings, and parties' },
   { key: 'matter.create', label: 'Create Matters', category: 'Matters', description: 'Open new client matter files' },
+  { key: 'matter.intake_approve', label: 'Approve Intake & Conflict Overrides', category: 'Matters', description: 'Record partner approval for KYC and conflict review before matter opening' },
   { key: 'matter.edit', label: 'Edit Matter Details', category: 'Matters', description: 'Update matter attributes, parties, and court numbers' },
   { key: 'matter.delete', label: 'Delete / Archive Matters', category: 'Matters', description: 'Archive or permanently close legal matter files' },
   { key: 'matter.stage_advance', label: 'Advance Workflow Stage', category: 'Matters', description: 'Transition matter from current stage to subsequent stages' },
@@ -51,6 +52,7 @@ export const ALL_PERMISSIONS: PermissionDefinition[] = [
   { key: 'task.edit', label: 'Edit Tasks', category: 'Tasks', description: 'Modify task details, priority, and assignees' },
   { key: 'task.complete', label: 'Complete Tasks', category: 'Tasks', description: 'Mark work items as finished (subject to dependencies)' },
   { key: 'task.delete', label: 'Delete Tasks', category: 'Tasks', description: 'Remove redundant or cancelled tasks' },
+  { key: 'task.override_dependency', label: 'Override Task Dependencies', category: 'Tasks', description: 'Record a reasoned override when prerequisite tasks are incomplete' },
 
   // Documents
   { key: 'document.view', label: 'View Documents', category: 'Documents', description: 'Read and preview stored legal documents and versions' },

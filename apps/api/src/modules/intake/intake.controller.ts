@@ -46,16 +46,45 @@ export class IntakeController {
   }
 
   @Post(":id/conflict-clearance")
-  @RequirePermissions("matter.settlement_approve")
+  @RequirePermissions("matter.intake_approve")
   clearance(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
-    const input = z.object({ notes: z.string().max(3000).optional() }).parse(body);
+    const input = z.object({ notes: z.string().min(3).max(3000) }).parse(body);
     return this.intake.clearConflict(user.firmId, user.id, id, input.notes);
   }
 
   @Post(":id/kyc")
   @RequirePermissions("matter.create")
-  kyc(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: Record<string, unknown>) {
-    return this.intake.upsertKyc(user.firmId, user.id, id, body);
+  kyc(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
+    const input = z.object({
+      idDocumentType: z.string().min(2).max(100),
+      idNumber: z.string().min(1).max(100),
+      idVerified: z.boolean(),
+      kycDocumentIds: z.array(z.string()).max(50),
+      warrantToActSigned: z.boolean(),
+      retainerAgreementSigned: z.boolean(),
+      retainerAgreedAmount: z.number().nonnegative().optional(),
+      retainerDepositPaid: z.boolean(),
+      depositReceiptRef: z.string().max(250).optional(),
+      termsAccepted: z.boolean()
+    }).parse(body);
+    return this.intake.upsertKyc(user.firmId, user.id, id, input);
+  }
+
+  @Post(":id/kyc/partner-approval")
+  @RequirePermissions("matter.intake_approve")
+  partnerKycApproval(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
+    const input = z.object({
+      decision: z.enum(["APPROVED", "REJECTED", "PENDING"]),
+      notes: z.string().max(3000).optional()
+    }).parse(body);
+    return this.intake.setKycApproval(user.firmId, user.id, id, input.decision, input.notes);
+  }
+
+  @Post(":id/decline")
+  @RequirePermissions("matter.create")
+  decline(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
+    const input = z.object({ reason: z.string().min(3).max(3000) }).parse(body);
+    return this.intake.decline(user.firmId, user.id, id, input.reason);
   }
 
   @Post(":id/convert")

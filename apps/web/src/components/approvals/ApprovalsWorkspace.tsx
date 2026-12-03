@@ -53,6 +53,8 @@ export const ApprovalsWorkspace: React.FC = () => {
   const [rejectReason, setRejectReason] = useState('');
   const [disburseModal, setDisburseModal] = useState<ExpenseRecord | null>(null);
   const [paymentSource, setPaymentSource] = useState<'Petty Cash' | 'Office Bank Account'>('Office Bank Account');
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [acknowledgingHandoffId, setAcknowledgingHandoffId] = useState<string | null>(null);
 
   // Pending items computation
   const pendingExpenses = expenses.filter((e) => e.status === 'submitted');
@@ -105,6 +107,14 @@ export const ApprovalsWorkspace: React.FC = () => {
     setRejectReason('');
   };
 
+  const handleAcknowledgeHandoff = async (handoffId: string) => {
+    setHandoffError(null);
+    setAcknowledgingHandoffId(handoffId);
+    const result = await acknowledgeHandoff(handoffId);
+    setAcknowledgingHandoffId(null);
+    if (!result.success) setHandoffError(result.error || 'The handoff acknowledgment was not saved.');
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Header */}
@@ -131,6 +141,8 @@ export const ApprovalsWorkspace: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {handoffError && <div role="alert" className="rounded-lg border border-rose-700 bg-rose-950/40 p-3 text-rose-200">{handoffError}</div>}
 
       {/* KPI Stats Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
@@ -572,11 +584,12 @@ export const ApprovalsWorkspace: React.FC = () => {
                     {/* Action buttons */}
                     <div className="flex items-center gap-2 shrink-0">
                       <button
-                        onClick={() => acknowledgeHandoff(handoff.id)}
-                        className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 transition shadow"
+                        onClick={() => void handleAcknowledgeHandoff(handoff.id)}
+                        disabled={acknowledgingHandoffId === handoff.id}
+                        className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 transition shadow disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        Acknowledge & Take Ownership
+                        {acknowledgingHandoffId === handoff.id ? 'Saving acknowledgment…' : 'Acknowledge & Take Ownership'}
                       </button>
                     </div>
                   </div>

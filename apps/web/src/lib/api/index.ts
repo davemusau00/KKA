@@ -8,6 +8,7 @@ export * from './notifications.api';
 export * from './auth.api';
 export * from './clients.api';
 export * from './intake.api';
+export * from './matters.api';
 export * from './integrations.api';
 export * from './search.api';
 export * from './settings.api';

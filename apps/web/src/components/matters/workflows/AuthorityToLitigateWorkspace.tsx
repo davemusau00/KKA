@@ -31,6 +31,7 @@ export const AuthorityToLitigateWorkspace: React.FC<Props> = ({ matter }) => {
   const [partnerNotes, setPartnerNotes] = useState('');
   const [authorityGrantedDate, setAuthorityGrantedDate] = useState('');
   const [isSaved, setIsSaved] = useState(false);
+  const [isTaskSaving, setIsTaskSaving] = useState(false);
 
   const stageTasks = tasks.filter(
     (t) => t.matterId === matter.id && t.stageId === 7
@@ -46,8 +47,10 @@ export const AuthorityToLitigateWorkspace: React.FC<Props> = ({ matter }) => {
     declined_settle: { label: 'Pre-Litigation Settlement — Declined', color: 'bg-rose-950 text-rose-300 border-rose-800', icon: <AlertCircle className="w-3.5 h-3.5" /> },
   };
 
-  const handleCreateAtlTask = () => {
-    createTask({
+  const handleCreateAtlTask = async () => {
+    if (isTaskSaving || isSaved) return;
+    setIsTaskSaving(true);
+    const saved = await createTask({
       title: 'Obtain Authority to Litigate — Partner Sign-Off',
       description: `Supervising partner must formally authorise filing suit on ${matter.internalReference}. Notes: ${partnerNotes}`,
       matterId: matter.id,
@@ -58,7 +61,8 @@ export const AuthorityToLitigateWorkspace: React.FC<Props> = ({ matter }) => {
       status: 'todo',
       dueAt: new Date(Date.now() + 5 * 86400000).toISOString(),
     });
-    setIsSaved(true);
+    setIsTaskSaving(false);
+    if (saved) setIsSaved(true);
   };
 
   const cfg = statusConfig[atlStatus];
@@ -214,10 +218,11 @@ export const AuthorityToLitigateWorkspace: React.FC<Props> = ({ matter }) => {
           <button
             type="button"
             onClick={handleCreateAtlTask}
+            disabled={isTaskSaving || isSaved}
             className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs transition flex items-center gap-1.5"
           >
             <FileText className="w-4 h-4" />
-            Create ATL Approval Task
+            {isTaskSaving ? 'Saving…' : isSaved ? 'Task Created' : 'Create ATL Approval Task'}
           </button>
           {isSaved && (
             <span className="flex items-center gap-1 text-emerald-400 text-xs">

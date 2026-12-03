@@ -1,37 +1,68 @@
+import type { Task, TaskStatus } from '../../types';
 import { apiClient } from './client';
 
-export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'COMPLETED' | 'CANCELLED';
+export type BackendTaskStatus =
+  | 'TODO'
+  | 'IN_PROGRESS'
+  | 'BLOCKED'
+  | 'WAITING_EXTERNAL'
+  | 'WAITING_REVIEW'
+  | 'IN_REVIEW'
+  | 'COMPLETED'
+  | 'CANCELLED';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export interface BackendTask {
   id: string;
-  firmId: string;
   matterId?: string | null;
+  stageNumber?: number | null;
+  calendarEventId?: string | null;
   matterNumber?: string | null;
   matterTitle?: string | null;
   title: string;
   description?: string | null;
-  status: TaskStatus;
+  status: BackendTaskStatus;
   priority: TaskPriority;
-  assignedToId?: string | null;
+  assignedToId: string;
   assignedToName?: string | null;
   createdById: string;
-  dueAt?: string | null;
+  reviewerId?: string | null;
+  startAt?: string | null;
+  dueAt: string;
   officialDeadlineAt?: string | null;
+  blockedReason?: string | null;
   completedAt?: string | null;
-  tags?: string[];
+  dependencies?: Array<{ dependsOnId: string; dependsOn?: { id: string } }>;
   createdAt: string;
   updatedAt: string;
+  matter?: { id: string; internalReference?: string | null; title?: string | null } | null;
+  assignedTo?: { id: string; fullName?: string | null } | null;
 }
 
 export interface CreateTaskDto {
   title: string;
   description?: string;
   priority?: TaskPriority;
-  assignedToId?: string;
+  assignedToId: string;
+  reviewerId?: string;
   matterId?: string;
-  dueDate?: string;
-  tags?: string[];
+  stageNumber?: number;
+  startAt?: string;
+  dueAt: string;
+  officialDeadlineAt?: string;
+  dependencyIds?: string[];
+}
+
+export interface UpdateTaskDto {
+  title?: string;
+  description?: string;
+  assignedToId?: string;
+  reviewerId?: string;
+  priority?: TaskPriority;
+  startAt?: string | null;
+  dueAt?: string;
+  officialDeadlineAt?: string | null;
+  dependencyIds?: string[];
 }
 
 export interface TasksListResponse {
@@ -39,47 +70,96 @@ export interface TasksListResponse {
   total: number;
 }
 
-function normalizeTask(task: any): BackendTask {
+export interface UpdateTaskStatusDto {
+  status: BackendTaskStatus;
+  blockedReason?: string;
+  force?: boolean;
+  forceReason?: string;
+}
+
+const statusFromApi: Record<BackendTaskStatus, TaskStatus> = {
+  TODO: 'todo',
+  IN_PROGRESS: 'in_progress',
+  BLOCKED: 'blocked',
+  WAITING_EXTERNAL: 'waiting_external',
+  WAITING_REVIEW: 'waiting_review',
+  IN_REVIEW: 'waiting_review',
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+};
+
+const statusToApi: Record<TaskStatus, BackendTaskStatus> = {
+  todo: 'TODO',
+  in_progress: 'IN_PROGRESS',
+  blocked: 'BLOCKED',
+  waiting_external: 'WAITING_EXTERNAL',
+  waiting_review: 'WAITING_REVIEW',
+  completed: 'COMPLETED',
+  cancelled: 'CANCELLED',
+};
+
+function normalizeTask(task: BackendTask): BackendTask {
   return {
     ...task,
     matterNumber: task.matterNumber ?? task.matter?.internalReference ?? null,
     matterTitle: task.matterTitle ?? task.matter?.title ?? null,
     assignedToId: task.assignedToId ?? task.assignedTo?.id ?? null,
     assignedToName: task.assignedToName ?? task.assignedTo?.fullName ?? null,
-    dueAt: task.dueAt ?? null,
-    officialDeadlineAt: task.officialDeadlineAt ?? null,
-    tags: task.tags ?? [],
+    dependencies: task.dependencies ?? [],
   };
 }
 
+export function mapTaskFromApi(task: BackendTask): Task {
+  const normalized = normalizeTask(task);
+  return {
+    id: normalized.id,
+    title: normalized.title,
+    description: normalized.description ?? undefined,
+    matterId: normalized.matterId ?? undefined,
+    stageId: normalized.stageNumber ?? undefined,
+    assignedTo: normalized.assignedToId,
+    createdBy: normalized.createdById,
+    calendarEventId: normalized.calendarEventId ?? undefined,
+    reviewerId: normalized.reviewerId ?? undefined,
+    priority: normalized.priority.toLowerCase() as Task['priority'],
+    status: statusFromApi[normalized.status] ?? 'todo',
+    startAt: normalized.startAt ?? undefined,
+    dueAt: normalized.dueAt,
+    officialDeadlineAt: normalized.officialDeadlineAt ?? undefined,
+    completedAt: normalized.completedAt ?? undefined,
+    blockedReason: normalized.blockedReason ?? undefined,
+    dependsOnTaskIds: normalized.dependencies?.map((dependency) => dependency.dependsOnId) ?? [],
+    createdAt: normalized.createdAt,
+    updatedAt: normalized.updatedAt,
+  };
+}
+
+export function mapTaskStatusToApi(status: TaskStatus): BackendTaskStatus {
+  return statusToApi[status];
+}
+
 export const tasksApi = {
-  /** List tasks with optional filters */
   list: (params?: {
     matterId?: string;
     assignedToId?: string;
-    status?: TaskStatus;
+    status?: BackendTaskStatus;
     priority?: TaskPriority;
     page?: number;
     limit?: number;
-  }) => apiClient.get<any>('/tasks', { params }).then((rows) => {
-    const data = Array.isArray(rows) ? rows.map(normalizeTask) : (rows.data || []).map(normalizeTask);
-    return { data, total: rows.total ?? data.length };
+  }) => apiClient.get<BackendTask[] | TasksListResponse>('/tasks', { params }).then((rows) => {
+    const data = Array.isArray(rows) ? rows : rows.data;
+    return { data: data.map(normalizeTask), total: Array.isArray(rows) ? data.length : rows.total };
   }),
 
-  /** Get a single task */
-  get: (id: string) => apiClient.get<any>(`/tasks/${id}`).then(normalizeTask),
+  get: (id: string) => apiClient.get<BackendTask>(`/tasks/${id}`).then(normalizeTask),
 
-  /** Create a new task */
-  create: (dto: CreateTaskDto) => apiClient.post<any>('/tasks', { ...dto, assignedToId: dto.assignedToId, dueAt: dto.dueDate ? new Date(dto.dueDate).toISOString() : undefined }).then(normalizeTask),
+  create: (dto: CreateTaskDto) => apiClient.post<BackendTask>('/tasks', dto).then(normalizeTask),
 
-  /** Update task metadata */
-  update: (id: string, dto: Partial<CreateTaskDto>) =>
-    apiClient.patch<any>(`/tasks/${id}`, { ...dto, assignedToId: dto.assignedToId, dueAt: dto.dueDate ? new Date(dto.dueDate).toISOString() : undefined }).then(normalizeTask),
+  update: (id: string, dto: UpdateTaskDto) =>
+    apiClient.patch<BackendTask>(`/tasks/${id}`, dto).then(normalizeTask),
 
-  /** Change task status (Kanban column move) */
-  setStatus: (id: string, status: TaskStatus, notes?: string) =>
-    apiClient.post<any>(`/tasks/${id}/status`, { status, blockedReason: notes }).then(normalizeTask),
+  setStatus: (id: string, input: UpdateTaskStatusDto) =>
+    apiClient.post<BackendTask>(`/tasks/${id}/status`, input).then(normalizeTask),
 
-  /** Delete a task */
-  remove: (id: string) => apiClient.delete<any>(`/tasks/${id}`).then(normalizeTask),
+  remove: (id: string) => apiClient.delete<BackendTask>(`/tasks/${id}`).then(normalizeTask),
 };
