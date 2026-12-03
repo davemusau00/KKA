@@ -1,6 +1,8 @@
 # KKA LAW FIRM OS
 ## Current Product, Engineering & Production Gap Register
 
+> **Historical snapshot dated 2026-09-14.** Preserve the findings and evidence below as a record of that review. For current source status use [gap-register.md](gap-register.md) and [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md); the current development order is [the readiness roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 **Repository:** `davemusau00/KKA`  
 **Audit basis:** `main` at `4b496caa9d4bf8a44eb18b141bfb38235df8a067`  
 **Audit date:** 14 September 2026  

@@ -1,5 +1,7 @@
 # Restore Runbook
 
+> This is a controlled procedure, not evidence that a restore has succeeded. Current restore-drill status is in [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md); production acceptance requires a dated isolated restore record for the candidate release.
+
 ## Principle
 
 Never test a restore over the production instance.

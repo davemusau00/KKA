@@ -1,6 +1,8 @@
 # KKA OS production conversion
 
-Updated 2026-09-07. This is the working delivery register for converting the React prototype into the operational product.
+**Current review:** 2026-12-02. The reviewed `main` revision `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` is not release accepted. The latest visible predeployment run failed at authorization and record-access regressions, and four preceding visible runs failed. This document's detailed conversion table and phase descriptions were written in September and are retained as historical implementation planning; the current order is in [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md), and current source status is in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md).
+
+The plan below remains useful for deployment and architecture constraints. Its old completion descriptions are not fresh December verification.
 
 ## Deployment contract
 

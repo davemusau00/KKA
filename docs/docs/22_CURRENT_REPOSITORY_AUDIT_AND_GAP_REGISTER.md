@@ -1,5 +1,15 @@
 # 22 - Current Repository Audit and Full-Product Gap Register
 
+## Current source-review addendum — 2026-12-02
+
+**Reviewed revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on `main`. This is read-only source inspection plus public CI history; no local test suite, production environment, or restore drill was exercised.
+
+The latest visible predeployment run failed at authorization and record-access regressions; the four preceding visible runs failed as well. The reviewed code has a full-stack architecture, but the web application still contains local/context-backed writes for critical matter, intake, filing, pre-trial, recovery, closure, and document operations. Server capabilities do not establish UI integration or acceptance. Communications failure evidence is a regression signal, not proof of an exploited production vulnerability.
+
+Website & Growth already has structured editing, content/media management, preview, and release publishing. The inspected contract/editor has no dedicated multi-slide hero type; unsaved-change protection and linked-resource error recovery need attention. The in-app Help Center, role tours, and persisted onboarding state already exist; contextual guidance and a server-verified firm setup centre are the next additions.
+
+For the current release decision see [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md). For priority, dependencies, and exit criteria see [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The audit baseline below is historical as of 2026-09-06 and is retained for traceability.
+
 ## 1. Audit baseline
 
 Repository: `davemusau00/KKA`  

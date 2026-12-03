@@ -1,6 +1,6 @@
 # Local-Only KKA Product Conversion Plan
 
-Updated 2026-09-08. This is the implementation plan for converting the KKA OS prototype into a server-confirmed local product without requiring production deployment or external provider credentials.
+**Plan origin:** 2026-09-08. This remains the local-only implementation guide. For current code status, use [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md); for the current dependency order, use the [Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The reviewed `main` revision is not release accepted, and the historical local results below have not been rerun for this review.
 
 ## Objective
 

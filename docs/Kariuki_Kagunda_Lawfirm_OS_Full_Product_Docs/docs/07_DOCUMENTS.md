@@ -1,5 +1,7 @@
 # 07. Document and File Management
 
+> **Specification status:** this document defines intended document behavior. The current UI/server integration and release gate are in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); the delivery order is in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Objectives
 
 Replace scattered local files and ambiguous "final" filenames with:

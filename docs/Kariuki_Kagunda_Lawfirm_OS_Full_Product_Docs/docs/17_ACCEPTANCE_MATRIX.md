@@ -1,5 +1,19 @@
 # 17. MVP Acceptance Matrix
 
+## Additional readiness and self-service gates
+
+| Area | Required acceptance |
+|---|---|
+| CI and authorization | Exact release candidate passes the complete predeployment pipeline, including authorization/access regressions, migrations, worker, public-site checks, and authenticated browser acceptance. |
+| Operational truth | No visible action reports success unless server-confirmed; failure cannot silently discard input or create synthetic legal/financial state. |
+| Contextual assistance | Help explains the active workflow, required information, prerequisites, access limits, and next step without leaking restricted records. |
+| Empty/error states | Empty data, filtered results, denied access, failed API, and incomplete setup are distinguishable and have appropriate recovery guidance. |
+| Unsaved work | Closing/navigating away protects changed content; recoverable drafts restore only authorized work. |
+| Website CMS | Editor can update content, preview, request review, publish an approved change, confirm deployment, and restore a completed release. |
+| Hero slider | Slide changes persist, preserve existing hero blocks, render at supported sizes, and meet keyboard/pause/reduced-motion requirements. |
+| Firm setup | Checklist progress reflects verified server configuration wherever possible; role onboarding uses isolated training records. |
+| Usability evidence | Proposed 90% routine-task completion and five-minute homepage-update targets are reported only after measured staff sessions. |
+
 ## Authentication and user
 - [ ] Staff can sign in
 - [ ] Deactivated user cannot access app

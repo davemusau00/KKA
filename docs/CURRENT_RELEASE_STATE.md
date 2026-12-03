@@ -1,8 +1,48 @@
 # KKA Current Release State
 
-**Status date:** 2026-09-13
+**Current review date:** 2026-12-02<br>
+**Reviewed repository revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on `main`<br>
+**Evidence boundary:** Read-only source review plus public CI history. No local tests, production database, live VPS, provider credentials, or authenticated production journeys were exercised for this review.
+
+> This is the current implementation and acceptance register. The 2026-09-13 evidence below is retained as historical verification and does not establish current passing status. See the [Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the sequenced work and acceptance targets.
+
+> **Working-tree overlay (2026-12-03):** the documentation update also changes `HelpCenterWorkspace.tsx`, `GuidedTourEngine.tsx`, and `OnboardingWizard.tsx`. It adds the website and publishing chapter (chapter 17) and corrects guidance claims. These edits are not part of the reviewed revision or its CI run, and no application checks were run on them; do not treat them as released.
+
+## Current readiness snapshot — 2026-12-02
+
+| Area | Source-reviewed state | Acceptance state |
+|---|---|---|
+| Repository and architecture | The reviewed `main` revision contains the React 19/Vite 6 web app, NestJS/Fastify API, Prisma/PostgreSQL, Redis/BullMQ worker, shared contracts, and public-site app. | Architecture presence is not release acceptance. |
+| CI and authorization | The latest visible predeployment run, [#77](https://github.com/davemusau00/KKA/actions/runs/35467381500), failed at authorization and record-access regressions; the four preceding visible runs also failed. | **Release blocked** until the failure is understood, corrected, and the complete candidate pipeline passes. This does not by itself establish a live access vulnerability. |
+| Matter and intake UI | `AppContext` still contains local business collections and local mutation paths for matter creation/intake conversion while server operations also exist. | **Unaccepted** until each workflow is server-authoritative, authorized, failure-safe, and proven across sessions. |
+| Court filing, pre-trial, recovery, closure | Inspected workspaces save through context state; connected-mode handlers block some operations without a connected server mutation. | **Operational blockers** until connected end-to-end or clearly unavailable with no apparent success. |
+| Documents | A legacy document explorer retains browser Data URL handling; server-side private versioned storage and authorized download paths exist. | **Unaccepted** until visible upload, retrieval, review, and version flows use the protected server path. |
+| Communications access | CI reports an authorization/record-access regression. | **Unresolved regression.** Reconcile the failing test and database-backed behavior; do not call it a confirmed production exploit. |
+| Finance, approvals, reports, portal, and remaining legal workspaces | Backend capabilities and UI integrations differ by workflow; this review did not run authenticated end-to-end acceptance. | **Acceptance incomplete.** Validate each enabled operation against authoritative records and current permissions. |
+| Website & Growth | Structured page/content/forms/media editing, preview, publishing history, and release publishing are present. The reviewed editor has unsaved-work and linked-resource error gaps. | **Existing CMS foundation; improvement and authenticated acceptance remain.** |
+| Homepage hero slider | Existing website section types include `HERO` and `HERO_JUSTICE`; no dedicated multi-slide contract/editor type was found. | **Proposed.** Extend the current contracts, editor, public renderer, snapshots, and release tests. |
+| Help and onboarding | The application includes a Help Center, 16 manual chapters, role-based tours, and server-persisted onboarding progress. | **Existing foundation; contextual guidance and firm setup centre remain planned.** |
+| Production and recovery | This review did not inspect live infrastructure or execute a restore. | **Not proven.** Production deployment, provider delivery, staff UAT, and recovery-drill evidence remain separate release gates. |
+
+### Current release decision
+
+Do not classify the reviewed revision as fully production-accepted. Close the CI/access regression, prove the critical operational workflows, and complete deployment, recovery, integration, and staff acceptance gates before unrestricted operational use. Health endpoints, rendered screens, local builds, or old passing tests do not close those gates.
+
+### Current source references
+
+- Frontend state and local mutation paths: [`AppContext.tsx`](../apps/web/src/context/AppContext.tsx).
+- Court filing, pre-trial, recovery, closure, and document workspaces: [`apps/web/src/components/matters/workflows`](../apps/web/src/components/matters/workflows) and [`DocumentsWorkspace.tsx`](../apps/web/src/components/documents/DocumentsWorkspace.tsx).
+- Website section contract and editor: [`website.ts`](../packages/contracts/src/website.ts) and [`websiteEditorModels.ts`](../apps/web/src/components/website/websiteEditorModels.ts).
+- Existing assistance surfaces: [`HelpCenterWorkspace.tsx`](../apps/web/src/components/help/HelpCenterWorkspace.tsx), [`GuidedTourEngine.tsx`](../apps/web/src/components/onboarding/GuidedTourEngine.tsx), and [`OnboardingWizard.tsx`](../apps/web/src/components/onboarding/OnboardingWizard.tsx).
+
+---
+
+## Historical verification evidence — last recorded 2026-09-13
+
+The following sections preserve the prior verification record. Treat their test counts and passing statements as evidence from that date only; refresh them on a current candidate revision before using them for release decisions.
+
+**Historical status date:** 2026-09-13
 **Repository:** `davemusau00/KKA`
-**Normative use:** This document is the current implementation and acceptance register. Older status documents are historical or domain-specific unless they explicitly provide newer evidence.
 
 ---
 

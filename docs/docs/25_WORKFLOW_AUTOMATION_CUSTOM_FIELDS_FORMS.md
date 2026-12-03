@@ -1,5 +1,8 @@
 # 25 - Workflow, Automation, Custom Fields and Forms
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. Principle
 
 Matter types must be configurable packages that combine workflow, participants, data collections, forms, templates, document requirements, automation and permissions. This is a mature legal-practice pattern and is the correct extension of the existing PI workflow model.

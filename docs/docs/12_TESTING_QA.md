@@ -1,5 +1,15 @@
 # 12. Testing and QA
 
+## Operational-completion and self-service acceptance
+
+The reviewed revision is release-blocked by the authorization/record-access CI regression. Run the complete acceptance pipeline on the release candidate after fixing it; a prior passing test count is historical evidence only.
+
+For each critical workflow, prove the browser operation creates or updates the authoritative server record, survives reload, appears in a second authorized session, is denied to an unauthorized session, records material audit events, and handles failure, stale state, duplicate submission, and retry without false success or data loss.
+
+Add end-to-end journeys for staff invite/password recovery; intake to matter; court outcome propagation; document upload/retrieval/review; balanced finance and closure; CMS edit/preview/publish/verify/rollback; hero-slide create/reorder/disable; permission denial; failed publication preserving the last known-good release; unsaved-draft recovery; and controlled backup restoration. Exercise keyboard and reduced-motion behavior and supported desktop, tablet, and mobile widths.
+
+The 90% task-completion and five-minute homepage-update figures are proposed usability targets. Record baseline, participant roles, tasks, device, and measured result before reporting them as achieved.
+
 ## 1. Testing pyramid
 
 ### Unit

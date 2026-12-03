@@ -1,5 +1,8 @@
 # 24 - Email, Communications and Delivery Configuration
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. Purpose
 
 Email should be a legal correspondence system, not merely a Send button. The platform must support outbound delivery, inbound capture, threading, matter association, shared mailboxes, templates, provider health and delivery evidence.

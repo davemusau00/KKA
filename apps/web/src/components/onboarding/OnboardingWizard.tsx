@@ -23,8 +23,8 @@ const steps = [
   { key: 'ROLE_BRANCH', title: 'Your role and branch', description: 'Understand the firm role and home branch currently attached to this account.' },
   { key: 'PERMISSIONS', title: 'Your permissions', description: 'Workspace access follows server-issued permissions, not browser-only switches.' },
   { key: 'CORE_OS_TOUR', title: 'Core OS tour', description: 'Start with the firm workspaces that are available to your role.' },
-  { key: 'ROLE_TOUR', title: 'Role-specific tour', description: 'Focus the next steps on the work your role performs most often.' },
-  { key: 'HELP_CENTER', title: 'Help Center', description: 'Use the task-oriented field guide when you need a process reminder.' },
+  { key: 'ROLE_TOUR', title: 'Role-specific tour', description: 'Focus the next steps on the work your role performs most often; rely only on actions enabled and confirmed by the active release.' },
+  { key: 'HELP_CENTER', title: 'Help Center', description: 'Use the task-oriented field guide for process reminders and to distinguish available workflows from planned improvements.' },
 ] as const;
 
 export const OnboardingWizard: React.FC<Props> = ({ user, state, onStateChange, onDismiss, onOpenWorkspace }) => {
@@ -69,7 +69,7 @@ export const OnboardingWizard: React.FC<Props> = ({ user, state, onStateChange, 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/80 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
       <section className="w-full max-w-2xl rounded-3xl border border-amber-900/50 bg-slate-900 p-5 shadow-2xl sm:p-8">
-        <div className="flex items-start justify-between gap-4"><div className="flex items-start gap-3"><div className="rounded-2xl bg-amber-500/10 p-3 text-amber-400"><Compass className="h-6 w-6" /></div><div><p className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-amber-500">KKA OS setup</p><h1 id="onboarding-title" className="mt-1 text-2xl font-serif font-bold">{isStarted ? step.title : `Welcome, ${user.fullName}`}</h1><p className="mt-2 text-sm leading-relaxed text-slate-400">{isStarted ? step.description : 'A short, optional setup introduces the workspaces and access boundaries for your account.'}</p></div></div><button type="button" aria-label="Postpone setup" className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-100" disabled={busy} onClick={() => void postpone()}><X className="h-4 w-4" /></button></div>
+        <div className="flex items-start justify-between gap-4"><div className="flex items-start gap-3"><div className="rounded-2xl bg-amber-500/10 p-3 text-amber-400"><Compass className="h-6 w-6" /></div><div><p className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-amber-500">KKA OS setup</p><h1 id="onboarding-title" className="mt-1 text-2xl font-serif font-bold">{isStarted ? step.title : `Welcome, ${user.fullName}`}</h1><p className="mt-2 text-sm leading-relaxed text-slate-400">{isStarted ? step.description : 'A short, optional account orientation introduces available workspaces and access boundaries. It does not configure the firm or verify that every workflow is ready.'}</p></div></div><button type="button" aria-label="Postpone setup" className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-100" disabled={busy} onClick={() => void postpone()}><X className="h-4 w-4" /></button></div>
 
         {error && <p role="alert" className="mt-5 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-200">{error}</p>}
         <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/45 p-4 text-sm text-slate-300">

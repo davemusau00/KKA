@@ -5,6 +5,8 @@ This file is the operating contract for any coding AI working on Kariuki Kagunda
 
 The agent must treat this documentation set as the source of truth.
 
+> **Current implementation authority:** use [`docs/CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [`docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md`](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for delivery order. Product specifications remain targets; do not treat them as proof that a feature or release is accepted.
+
 ---
 
 ## 1. Mission
@@ -30,7 +32,7 @@ When requirements conflict, resolve them in this order:
 3. Matter-centric architecture
 4. User workflow simplicity
 5. Responsiveness
-6. Offline resilience
+6. Future offline resilience (deferred for business writes in the current delivery plan)
 7. Accessibility
 8. Visual polish
 9. Performance optimization
@@ -76,20 +78,11 @@ Matter stages, task statuses, event types, expense categories and document state
 - database configuration where admin-configurable,
 - workflow template data where practice-specific.
 
-### 3.5 Approved core stack
+### 3.5 Current core stack and architecture changes
 
-Unless an ADR explicitly changes it, use:
+The reviewed web package uses React 19 and Vite 6. The monorepo includes the NestJS/Fastify API, Prisma 7/PostgreSQL data layer, Redis/BullMQ worker, shared contracts, document engine, and Docker/Caddy deployment configuration. Confirm exact versions and scripts from current package manifests before making changes.
 
-- React 19 + Vite 8 frontend
-- Node.js 24 LTS
-- NestJS + Fastify backend
-- Prisma ORM 7.x
-- PostgreSQL 18
-- Redis 8.2 Extended Support
-- BullMQ
-- Caddy
-- Docker Compose
-- Dexie + Workbox/vite-plugin-pwa for offline/PWA
+Vite 8, TanStack Router, Dexie, and Workbox/PWA are proposals in older full-product specifications, not current dependencies. Do not add or migrate to them merely because an older document mentions them. Record an ADR before changing the approved architecture.
 
 Do not re-introduce Supabase, Firebase, Appwrite, PocketBase or another hosted backend/BaaS.
 
@@ -117,7 +110,7 @@ Implement by vertical slice, not by "all database first, then all UI".
 
 A valid slice is:
 
-`create matter -> save -> assign -> display -> search -> edit -> audit -> offline-safe behavior -> test`
+`create matter -> server-confirmed save -> assign -> display -> search -> edit -> audit -> failure/retry behavior -> test`
 
 Then move to the next slice.
 
@@ -289,31 +282,7 @@ These invariants must not be violated.
 
 ## 8. Offline rules
 
-Do not attempt to make every screen fully offline in MVP.
-
-Offline-capable:
-- app shell,
-- recently viewed matters,
-- user's task list,
-- upcoming calendar items,
-- recently viewed document metadata,
-- cached PDF/image previews when intentionally opened,
-- draft notes,
-- draft tasks,
-- queued task status changes,
-- queued expense drafts,
-- queued client/matter notes.
-
-Online-required:
-- first-time authentication,
-- Google sync,
-- WhatsApp/email sending,
-- large document uploads unless explicitly queued,
-- bank/M-Pesa imports,
-- full global search outside local cache,
-- actions requiring server-side uniqueness if safe offline resolution is not possible.
-
-Never claim a queued action has synced until server confirms.
+Business writes are online and server-confirmed in the current delivery plan; offline mutation queues and synchronization are deferred. Do not add local business write queues or present cached/local changes as saved without an approved design and acceptance evidence. A future offline capability must define idempotency, conflicts, authorization revalidation, and clear pending/synced/failed states. Never claim synchronization before server confirmation.
 
 ---
 

@@ -2,6 +2,8 @@
 
 Status: corrective changes implemented and locally verified. This pass covers public publishing, release serving, generated SEO and deployment/CI coverage. Document-workflow runtime acceptance, broader permission combinations, lead concurrency and complete accessibility remain to be audited. The earlier menu and workspace-resolution fixes are not treated as proof of these other areas.
 
+> **Historical public-platform audit — 2026-09-10.** Preserve the findings below as evidence from that review. Current source and CI status is in [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md); current CMS and release priorities are in [the readiness roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 The fixes in this pass are local source changes only; no production deployment is claimed. Renderer probes wrote separate artifacts. The scheduling probe used PostgreSQL but intentionally rolled back its entire transaction. Local release 14 remains active.
 
 ## Current remediation state

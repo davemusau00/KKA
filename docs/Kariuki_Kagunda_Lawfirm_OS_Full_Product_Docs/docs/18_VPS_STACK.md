@@ -1,7 +1,9 @@
 # 18. VPS Stack Decision
-## Architecture Decision Record: ADR-001
 
-Status: **Accepted**
+> This document is an architecture target and deployment design, not a package-version report. At the reviewed revision, `apps/web` uses React 19/Vite 6; verify current manifests and runtime configuration before deployment or an architecture change. Older Vite 8/router/PWA proposals are not installed dependencies unless confirmed in code or approved by ADR. See [the current readiness roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+## Historical Architecture Decision Record: ADR-001
+
+Status: **Accepted on 2026-09-05; frontend version selections superseded by the current implementation.** This ADR documents the target considered at that time and does not make Vite 8, TanStack Router, Dexie, or Workbox current dependencies.
 
 Date: 2026-09-05
 

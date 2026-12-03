@@ -1,5 +1,8 @@
 # 29 - Reporting, BI, Data Governance and Records Management
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. Reporting principles
 
 Reports should derive from authoritative transactional data and should be reproducible. Dashboard numbers must have drill-through to source records and clear time/scope filters.

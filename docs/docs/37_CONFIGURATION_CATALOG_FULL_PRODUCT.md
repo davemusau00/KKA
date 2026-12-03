@@ -1,5 +1,14 @@
 # 37 - Full Product Configuration Catalogue
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
+## Setup Centre guidance
+
+Present the relevant configuration entries through a guided checklist covering firm profile, branches, staff, roles/access, matter numbering, finance accounts, leave policies, document templates and controlled marks, communications, website, backup/recovery, and operational training. A checklist item is complete only when the required setting or evidence is verified from its authoritative source; where verification is unavailable, identify the step as needing review rather than complete. Preserve existing scope, inheritance, history, and high-impact approval rules.
+
+The setup centre is a planned self-service surface. See [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Purpose
 
 This is the practical administrator-facing catalogue of settings the full product should eventually expose. It complements the settings engine in document 20, the stamp/signature specification in document 21 and the scope matrix in document 33.

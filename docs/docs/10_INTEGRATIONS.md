@@ -1,5 +1,7 @@
 # 10. Integrations
 
+> **Specification status:** connector designs below are not proof of provider credentials, live connectivity, or delivery. Current acceptance evidence is in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); follow [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for current priorities.
+
 ## 1. Integration architecture
 
 Use provider adapters.

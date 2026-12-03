@@ -1,5 +1,13 @@
 # 35 - Codebase Refactor Target Map
 
+## Current repository correction — 2026-12-02
+
+The target diagram and route tree below originated before the current monorepo implementation. At the reviewed revision, source packages are `apps/web` (React 19/Vite 6), `apps/api` (NestJS/Fastify), `apps/worker` (BullMQ), `packages/contracts`, `packages/database`, and `packages/document-engine`. `AppContext` still owns some browser/local business state; domain APIs and UI integration are complete to different degrees. Read each current path and contract before applying this older target map.
+
+Do not add TanStack Router, Dexie, Workbox, or a replacement package merely because it appears in an older target diagram. Current web dependencies are in `apps/web/package.json`. Propose architectural changes through an ADR and keep business writes online/server-confirmed unless an offline capability is explicitly designed, accepted, and proven.
+
+Use [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the current frontend/API conversion order and [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for source-reviewed status.
+
 ## 1. Current to target mapping
 
 ```text
@@ -32,7 +40,7 @@ infra/
 
 ## 2. App routing
 
-Current `activeWorkspace` routing should migrate to TanStack Router.
+The older target map proposed migrating `activeWorkspace` routing to TanStack Router. This remains a future architecture option, not a current dependency or committed roadmap item; preserve the current router until a reviewed ADR and migration plan authorize a change.
 
 Suggested route tree:
 

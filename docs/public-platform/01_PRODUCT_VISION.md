@@ -1,5 +1,7 @@
 # Product vision
 
+> **Current status:** the structured CMS and publishing pipeline already exist in the repository; this file describes the desired public-site experience, not current completeness or deployment acceptance. Use [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) for evidence and [the readiness roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the next delivery sequence.
+
 The public website is the acquisition, publishing and trust layer of the same digital ecosystem as the KKA LawFirm OS. It is **not** an OS skin.
 
 ## Public goals

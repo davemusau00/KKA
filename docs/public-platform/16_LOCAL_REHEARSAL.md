@@ -1,5 +1,7 @@
 # Local public-platform rehearsal
 
+> **Historical rehearsal record.** The results below apply to the recorded local environment and date only. They do not establish current CI, staging, production, or restore acceptance. See [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) and the [readiness roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 This environment uses the isolated `kka_public_local` database. It must not be pointed at the existing `kka_os` database or production. The original database had no matching migration history; it was left untouched.
 
 ## Local addresses

@@ -1,5 +1,8 @@
 # 30 - Extensibility, Platform Administration and Developer Tooling
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. API platform
 
 The internal web app should consume the same versioned API principles made available to approved integrations. Use `/api/v1` with OpenAPI and stable resource IDs.

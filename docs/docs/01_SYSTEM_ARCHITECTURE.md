@@ -1,4 +1,6 @@
 # 01. System Architecture
+
+> **Specification status:** this is a target architecture, not evidence of the current release shape. Verify implementation and acceptance in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); use [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery sequence.
 ## Self-Hosted VPS Architecture
 
 ## 1. Architectural style

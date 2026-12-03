@@ -1,169 +1,24 @@
 # 13. Delivery Plan
 
-The sequence below is optimized for a coding agent or small product team.
+> **Current delivery authority:** the dependency-ordered plan is [38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The foundation and initial platform modules described in older plans already exist in source; their presence does not mean current release acceptance has passed.
 
-## Phase 0: Foundation
-Deliver:
-- pnpm monorepo
-- React + Vite web app
-- NestJS + Fastify API
-- NestJS/BullMQ worker
-- PostgreSQL 18
-- Prisma 7 schema/migrations
-- Redis 8.2
-- Docker Compose local stack
-- Caddy production scaffold
-- environment config
-- design tokens
-- app shell
-- backend session authentication
-- organization/branch seed
-- error handling
-- test harness
+## Current delivery order
 
-Exit criteria:
-- user can sign in
-- branch context loads
-- responsive shell works
+1. Repair the authorization/access regression and restore the complete CI acceptance pipeline.
+2. Standardize frontend-to-API integration and server-confirmed state across operational workspaces.
+3. Complete critical legal, court, document, approval, and finance journeys with audit and failure behavior.
+4. Add reusable contextual assistance, permission and prerequisite explanations, save states, and draft recovery.
+5. Upgrade Website & Growth into a task-oriented visual studio.
+6. Add the accessible, manageable homepage hero slider through existing website contracts and release snapshots.
+7. Complete review, publish verification, and rollback experience while preserving the last known-good public release.
+8. Add server-evidenced firm setup and role-specific onboarding.
+9. Complete responsive, accessibility, and staff usability acceptance.
+10. Close production, migration, integration, backup/restore, UAT, and handover gates.
 
-## Phase 1: Users, Roles and Branches
-Deliver:
-- user profiles
-- role assignment
-- branch membership
-- admin user screen
-- basic permission helper
+## Delivery rules
 
-Exit:
-- admin can create/configure staff profile
-- role affects navigation/action permission
-
-## Phase 2: Clients and Intake
-Deliver:
-- client CRUD
-- intake form
-- intake status
-- convert intake to matter/client
-- client search
-
-Exit:
-- complete intake-to-client flow
-
-## Phase 3: Matters
-Deliver:
-- create/activate matter
-- reference generator
-- matter workspace
-- parties
-- court proceeding basic record
-- timeline
-
-Exit:
-- staff can open and manage a real matter
-
-## Phase 4: Workflow and Assignments
-Deliver:
-- workflow templates
-- stage instances
-- matter stage board
-- assignments
-- handoffs
-- template tasks
-
-Exit:
-- personal injury matter can move through configured stages
-
-## Phase 5: Tasks and Deadlines
-Deliver:
-- task CRUD
-- list/board
-- blocked state
-- deadlines
-- overdue detection
-- dashboard widgets
-
-## Phase 6: Calendar
-Deliver:
-- day/week/month/agenda
-- court events
-- meetings
-- event detail
-- post-court outcome
-- drag rules
-- reminders
-
-## Phase 7: Documents
-Deliver:
-- storage
-- logical documents
-- version upload
-- PDF/image preview
-- version history
-- review/approval
-- links to task/event
-
-## Phase 8: Communications
-Deliver:
-- matter channel
-- team/branch channels
-- mentions
-- task conversion
-- notification center
-
-## Phase 9: Finance
-Deliver:
-- expense
-- expense request
-- petty cash account
-- basic financial account
-- payment receipt
-- matter finance
-- CSV import
-
-## Phase 10: Search and Management Reporting
-Deliver:
-- global search
-- stalled matters
-- workload
-- branch dashboard
-- matter stage analytics
-- expense summaries
-
-## Phase 11: Offline/PWA
-Deliver:
-- manifest/service worker
-- app shell cache
-- task/event/matter cache
-- mutation queue
-- sync center
-- conflict UX
-
-## Phase 12: Integrations
-Deliver:
-- Google OAuth
-- Calendar sync
-- notification email provider
-- WhatsApp urgent reminder provider
-- sync logs
-
-## Phase 13: Polish
-Deliver:
-- accessibility fixes
-- responsive refinements
-- performance
-- empty/error states
-- audit pass
-- seed demo
-- deployment docs
-
-## Phase 14: Pilot
-Use one branch/team first if firm agrees.
-Collect:
-- missing fields
-- workflow mismatches
-- notification noise
-- slow screens
-- confusing language
-- reporting gaps
-
-Then iterate before full rollout.
+- Use [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) for current implementation and acceptance status and [PROJECT_STATE.md](../PROJECT_STATE.md) for dated evidence.
+- Treat phases as gates with dependencies, not calendar promises. Do not estimate completion percentages without a defined denominator and evidence.
+- A vertical slice is complete only when persistence, server authorization, failure/retry behavior, audit, responsive behavior, and the relevant acceptance scenarios are proven.
+- Product requirements and proposed UI concepts in the full-product specifications are not claims of shipped behavior.
+- See the roadmap's critical workflow scenarios and proposed usability targets before preparing release communications.

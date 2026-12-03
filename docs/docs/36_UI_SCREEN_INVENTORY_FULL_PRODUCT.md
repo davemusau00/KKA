@@ -1,5 +1,19 @@
 # 36 - Full Product UI Screen Inventory
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
+## Self-service surfaces to include
+
+- Contextual “help with this screen” drawer with role-relevant procedure, prerequisites, and next action.
+- Field guidance, linked validation summary, save status, unsaved-change guard, and recoverable draft affordances.
+- Distinct empty, filtered-empty, access-denied, API-failure, and incomplete-setup views.
+- Task-oriented Website Studio overview, homepage hero-slide manager, visual section library, content-specific editors, publishing checklist, deployment result, and release restore.
+- Server-evidenced Firm Setup Centre and role-specific onboarding that retains the full permitted navigation.
+- Human-readable integration/system health, notification, feedback, and release-note surfaces.
+
+These are target surfaces, not a current implementation inventory. See [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for phase and acceptance status.
+
 ## 1. Global shell
 
 - Login / MFA / recovery

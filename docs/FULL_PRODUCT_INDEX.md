@@ -2,6 +2,8 @@
 ## Full Product Expansion Index
 ### Additive specification layer — 2026-09-06
 
+> **Specification status:** this index and its full-product documents define the target capability set. Current implementation and release evidence is tracked in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md); the current code-backed audit and sequence are in the [Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The repository was reviewed at `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on 2026-12-02; CI and production acceptance are not established as passing.
+
 This documentation layer expands the original VPS/self-hosted developer specification from a production-capable first release into the specification for the **full working product**.
 
 It is intentionally additive. The original documents remain part of the project record. Wherever an older document says **MVP**, interpret that as an implementation phase rather than the final product boundary.
@@ -43,6 +45,7 @@ A production law-firm OS must allow authorized administrators to configure firm 
 | `docs/35_CODEBASE_REFACTOR_TARGET_MAP.md` | Concrete refactor map from current repository |
 | `docs/36_UI_SCREEN_INVENTORY_FULL_PRODUCT.md` | Complete UI surface inventory |
 | `docs/37_CONFIGURATION_CATALOG_FULL_PRODUCT.md` | Detailed administrator settings catalogue |
+| `docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md` | Current source-reviewed status, dependency-ordered development roadmap, and acceptance targets |
 
 ## Supporting full-product artifacts
 
@@ -50,7 +53,7 @@ A production law-firm OS must allow authorized administrators to configure firm 
 - `docs/research/Design_Law_Firm_ERP_Current_Repo_Research_2026-09-06.txt` - preserved working research/current-repo audit material.
 - `docs/assets/reference/official-firm-stamp-execution-block-reference.png` - uploaded visual reference used by document 21.
 
-## Current repository audit baseline
+## Historical repository audit baseline — 2026-09-06
 
 - Repository: `davemusau00/KKA`
 - Branch: `main`
@@ -58,4 +61,4 @@ A production law-firm OS must allow authorized administrators to configure firm 
 - Head commit message: `feat: add finance workspace and supporting modules for billing and trust accounting management`
 - Audit date: 2026-09-06
 
-The current codebase is a valuable high-fidelity interactive prototype with substantial domain modeling. It is **not yet the deployed production architecture** described in the documentation. The conversion plan preserves successful UX/domain work while moving persistence, authorization, workflow enforcement, integrations, documents, finance and audit behavior into the real backend.
+The description above records the 6 September 2026 audit only. Do not use it as current repository status. The 2 December source review identifies a full-stack architecture with substantial backend capability and remaining disconnected UI workflows; see [the current release register](CURRENT_RELEASE_STATE.md) and [current roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).

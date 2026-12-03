@@ -1,5 +1,7 @@
 # 31 - Full Product Delivery and Prototype Migration Plan
 
+> **Current sequencing:** follow [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the next delivery phases. The tracks below describe full-product conversion and longer-term capability areas; they are not evidence that a track is complete or a release is accepted. Current implementation status is maintained in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md).
+
 ## 1. Delivery principle
 
 "Beyond MVP" does not mean attempting every screen before creating durable architecture. It means the architecture and product model are designed for the full product from the start, while implementation is delivered in safe vertical slices.

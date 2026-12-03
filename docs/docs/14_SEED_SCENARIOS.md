@@ -1,5 +1,7 @@
 # 14. Seed Data and Demo Scenarios
 
+> These are test/demo scenarios, not real firm records, legal advice, or release evidence. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and [the readiness roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for current implementation and acceptance.
+
 Seed data should feel like a real firm without using real client secrets.
 
 ## Organization

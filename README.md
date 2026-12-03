@@ -1,5 +1,7 @@
 # Kariuki Kagunda & Co. Advocates OS
 
+> **Current readiness:** the reviewed `main` revision is not release accepted. See [the current release register](docs/CURRENT_RELEASE_STATE.md), [dated project evidence](docs/PROJECT_STATE.md), and [the Product Readiness and Self-Service Roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The latest visible predeployment run failed at authorization and record-access regressions; older passing reports are historical until rerun on a candidate revision.
+
 Enterprise law-firm operating system for Kariuki Kagunda & Co. Advocates, built as a unified TypeScript monorepo with an interactive React frontend, NestJS/Fastify API, BullMQ worker, and Prisma 7 database.
 
 ---
@@ -12,12 +14,15 @@ The repository is structured as a `pnpm` monorepo with strict package boundaries
 KKA/
 ├── apps/
 │   ├── web/           # React 19 + Vite + Tailwind CSS SPA (@kka/web)
+│   ├── site/          # Public website and SSR build (@kka/public-site)
 │   ├── api/           # NestJS + Fastify REST & Realtime API (@kka/api)
 │   └── worker/        # BullMQ Asynchronous Job Processing Daemon (@kka/worker)
 ├── packages/
 │   ├── contracts/     # Shared Zod schemas, DTOs & type definitions (@kka/contracts)
 │   ├── database/      # Prisma 7.10.0 Client, repositories & DB schema (@kka/database)
-│   └── document-engine/ # Shared API/worker rendering and application logic
+│   ├── document-engine/ # Shared API/worker rendering and application logic
+│   ├── site-tokens/   # Public-site design tokens
+│   └── site-ui/       # Public-site UI components
 ├── prisma/
 │   ├── schema.prisma  # Authoritative relational database schema
 │   └── migrations/    # Version-controlled SQL migration history
@@ -25,7 +30,7 @@ KKA/
 │   ├── Caddyfile      # Production reverse proxy and TLS configuration
 │   ├── docker-compose.production.yml  # VPS production orchestration
 │   └── scripts/       # Deployment, backup, and restore shell runbooks
-├── docs/              # Architectural specifications (00 through 37)
+├── docs/              # Current release evidence, roadmap, and product specifications (00 through 38)
 ├── pnpm-workspace.yaml
 ├── prisma.config.ts
 ├── tsconfig.base.json
@@ -38,7 +43,8 @@ KKA/
 
 - **Runtime & Engines**: Node.js `>=24 <25 || >=26 <27` with `pnpm@10.15.1`. Current verification versions are recorded with acceptance evidence.
 - **Backend API**: NestJS 11 with `@nestjs/platform-fastify` and Fastify plugins (rate limiting, multipart, cookies, helmet).
-- **Frontend SPA**: React 19, Vite 6, Tailwind CSS, Lucide icons, Motion, and an interactive domain workspace architecture.
+- **Internal web app**: React 19, Vite 6, Tailwind CSS, Lucide icons, Motion, and the FirmOS workspace UI.
+- **Public website**: Separate React 19/Vite 6 app in `apps/site`, with shared design packages in `packages/site-tokens` and `packages/site-ui`.
 - **Database & ORM**: PostgreSQL 18 with Prisma ORM 7.10.0 (`prisma.config.ts` configuration).
 - **Queues & Ephemeral Store**: Redis 8.2 with BullMQ for asynchronous jobs (mail delivery, document conversions, audit aggregation).
 - **Realtime**: Socket.IO gateway for live event broadcasting.
@@ -82,10 +88,10 @@ pnpm prisma:generate
 pnpm prisma:validate
 
 # Apply the committed migrations to a clean database
+# Confirm DATABASE_URL points to a disposable local database before running.
 pnpm prisma:migrate:deploy
 
-# Production only, after reviewing BOOTSTRAP_* settings
-pnpm bootstrap:production
+# Do not run production bootstrap as part of local setup. It is a gated deployment operation.
 
 # Alternative for an isolated synthetic development/test database only
 # pnpm seed:fixtures
@@ -99,6 +105,9 @@ You can launch components individually:
 # Frontend web application (runs Vite on http://localhost:5173 with proxy to API)
 pnpm dev:web
 
+# Public website (runs Vite on http://localhost:5174)
+pnpm --filter @kka/public-site dev
+
 # Backend API server (set API_PORT=3015 for the default Vite proxy)
 pnpm dev:api
 
@@ -106,13 +115,13 @@ pnpm dev:api
 pnpm dev:worker
 ```
 
-> Local development uses web port `5173` and API port `3015` (override `VITE_BACKEND_URL` when needed). Use local `WEB_ORIGIN`, `API_PUBLIC_URL` and cookie settings. Production uses separate HTTPS hosts: `os.kariukikagunda.com` and `api.kariukikagunda.com`. The separate-origin acceptance runner is described in [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md).
+> Local development uses web port `5173`, public-site port `5174`, and API port `3015` (override `VITE_BACKEND_URL` when needed). Use local `WEB_ORIGIN`, `API_PUBLIC_URL` and cookie settings. The Compose/Caddy target names are `kariukikagunda.com`, `os.kariukikagunda.com`, and `api.kariukikagunda.com`; these names are not proof that a live deployment exists. Historical separate-origin rehearsal evidence is in [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md).
 
 ---
 
-## 4. Codebase Validation Gates
+## 4. Candidate Verification Commands
 
-Run the verification gate across the entire monorepo:
+These commands describe candidate checks; they do not report current results. The latest visible predeployment CI run failed at authorization and record-access regressions. Use an isolated disposable database and follow [the acceptance matrix](docs/docs/34_FULL_PRODUCT_ACCEPTANCE_MATRIX.md) before assessing a release.
 
 ```bash
 # Validate Prisma schema
@@ -125,7 +134,7 @@ pnpm --filter @kka/web typecheck:tests
 # Run unit and foundation tests
 pnpm test
 
-# Run the dedicated authorization & record-access regression suite (94 tests)
+# Run the dedicated authorization & record-access regression suite
 pnpm --filter @kka/api test:access
 
 # Run document workflows and engine tests
@@ -135,54 +144,52 @@ pnpm --filter @kka/api test:documents
 pnpm build
 ```
 
-See [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md), [VALIDATION_STATUS.md](VALIDATION_STATUS.md), and [PROJECT_STATE.md](docs/PROJECT_STATE.md) for current verification evidence and status across all domains.
+See [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md), [VALIDATION_STATUS.md](VALIDATION_STATUS.md), and [PROJECT_STATE.md](docs/PROJECT_STATE.md) for dated evidence and current blockers. No application checks were run for this documentation update.
 
 ---
 
 ## 5. Production conversion status
 
-The approved phased plan is [PRODUCTION_CONVERSION.md](docs/PRODUCTION_CONVERSION.md). Verified branding/document behavior is recorded in [DOCUMENT_WORKFLOWS.md](docs/DOCUMENT_WORKFLOWS.md), and the clean bootstrap, transport and session increment in [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md).
+The current dependency-ordered plan is [the Product Readiness and Self-Service Roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). [PRODUCTION_CONVERSION.md](docs/PRODUCTION_CONVERSION.md) is retained as a broader historical conversion plan; [DOCUMENT_WORKFLOWS.md](docs/DOCUMENT_WORKFLOWS.md) and [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md) contain scoped historical verification that does not establish current release acceptance.
 
-Business local storage and persona switching are development-only. Legacy business mutations still in `AppContext.tsx` require server-backed conversion and acceptance. API failure must not expose synthetic records or report local work as saved. [PROJECT_STATE.md](docs/PROJECT_STATE.md) lists the remaining launch phases; the historical hybrid-bridge tier matrix is superseded.
+Demo seed data and persona-switching tools are development-only. Some legacy business mutations still exist in `AppContext.tsx` and are not authoritative until connected to a server-confirmed workflow. API failure must not expose synthetic records or report local work as saved. [PROJECT_STATE.md](docs/PROJECT_STATE.md) lists dated evidence; the historical hybrid-bridge tier matrix is superseded.
 
 ---
 
-## 6. Docker & Production VPS Deployment
+## 6. Deployment topology and operator runbooks
 
-### Architecture Topology
+> **Target configuration, not live deployment evidence.** This repository review did not inspect a production host or verify that any listed domain is currently serving this release. The compose and proxy files describe a deployment target. Before an operator uses them, follow [the deployment checklist](docs/infra/DEPLOYMENT_CHECKLIST.md) and [restore runbook](docs/infra/RESTORE_RUNBOOK.md), attach the required release evidence, and confirm the approved target and rollback plan.
+
+### Configured topology
 ```text
 Internet
    │
    ▼
  Caddy (Ports 80 / 443)
-   ├── os.kariukikagunda.com -> Static SPA (apps/web/dist)
-   └── api.kariukikagunda.com -> /api/v1/* & /socket.io/*
-              │
-              ▼
-         NestJS API (Port 3000)
-         ├── PostgreSQL 18 (Private Network)
-         ├── Redis 8.2 (Private Network)
-         └── Private Document Volume
-              │
-              ▼
-        BullMQ Worker Daemon
+   ├── kariukikagunda.com -> public release service (site:5175)
+   ├── os.kariukikagunda.com -> FirmOS SPA (apps/web/dist)
+   └── api.kariukikagunda.com -> NestJS API (api:3000)
+                                  ├── PostgreSQL 18 (private network)
+                                  ├── Redis 8.2 (private network)
+                                  ├── private document and firm-mark volumes
+                                  └── BullMQ worker and public release volume
 ```
 
-### Production Stack Build & Launch
+### Operator commands after release approval
+
+These commands operate on the configured Compose project when run on the deployment host. They do not by themselves establish a safe or accepted release.
+
 ```bash
-# Build and deploy all production containers
+# Build and start the configured stack only after the deployment gates above pass
 docker compose -f infra/docker-compose.production.yml up -d --build
 
 # View container logs
 docker compose -f infra/docker-compose.production.yml logs -f --tail=200
-
-# Stop the stack
-docker compose -f infra/docker-compose.production.yml down
 ```
 
 ### Infrastructure Documents
-- [Deployment Checklist](infra/DEPLOYMENT_CHECKLIST.md)
-- [Disaster Recovery & Restore Runbook](infra/RESTORE_RUNBOOK.md)
+- [Deployment Checklist](docs/infra/DEPLOYMENT_CHECKLIST.md)
+- [Disaster Recovery & Restore Runbook](docs/infra/RESTORE_RUNBOOK.md)
 - [Caddy Configuration](infra/Caddyfile)
 
 ---
@@ -210,4 +217,5 @@ The repository includes a comprehensive specification suite in the `docs/` direc
 | **Documents & Firm Marks** | `07_DOCUMENTS.md`, `21_FIRM_MARKS_SIGNATURES_STAMPS_AND_EXECUTION_BLOCKS.md` |
 | **Finance & Ledgers** | `08_FINANCE.md`, `33_SETTINGS_SCOPE_PRECEDENCE_MATRIX.md` |
 | **Configuration & Admin** | `20_ADMIN_SETTINGS_CONFIGURATION_ARCHITECTURE.md`, `37_CONFIGURATION_CATALOG_FULL_PRODUCT.md` |
+| **Public Website & Publishing** | [Public-platform specifications](docs/public-platform/01_PRODUCT_VISION.md), [CMS and publishing](docs/public-platform/06_CMS_AND_PUBLISHING.md), [release checklist](docs/public-platform/14_MERGE_AND_RELEASE_CHECKLIST.md) |
 | **Testing & Deployment** | `12_TESTING_QA.md`, `16_DEPLOYMENT_OPERATIONS.md`, `34_FULL_PRODUCT_ACCEPTANCE_MATRIX.md` |

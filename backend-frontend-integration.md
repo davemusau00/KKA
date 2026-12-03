@@ -1,5 +1,7 @@
 # Backend-to-Frontend Integration Master Plan (Frontend-Centric, Easiest-First)
 
+> **Historical planning note.** The port-collision note, integration tiers, and migration checklist below were written before the current `apps/web`/`apps/api` implementation. Confirm ports from current manifests/runtime configuration and do not implement the proposed localStorage fallback or hybrid-bridge behavior. Use [docs/LOCAL_ONLY_CONVERSION_PLAN.md](docs/LOCAL_ONLY_CONVERSION_PLAN.md), [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md), and the [current roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for active direction.
+
 ## User Review Required
 
 > [!IMPORTANT]

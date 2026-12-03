@@ -17,6 +17,10 @@ function walk(directory) {
 walk(sourceRoot);
 const parsed = new Map(files.map(file => [file, ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)]));
 const normalized = file => relative(root, file).replaceAll('\\', '/');
+const sourceWorkingTreeChanges = execFileSync('git', ['status', '--porcelain', '--', 'apps/web/src'], { cwd: root, encoding: 'utf8' })
+  .split(/\r?\n/)
+  .filter(Boolean)
+  .map(change => change.slice(3).replaceAll('\\', '/'));
 const imports = new Map();
 for (const [file, source] of parsed) {
   const edges = [];
@@ -72,6 +76,8 @@ for (const [file, source] of parsed) {
 surfaces.sort((a, b) => a.file.localeCompare(b.file));
 const report = {
   revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+  sourceWorkingTreeDirty: sourceWorkingTreeChanges.length > 0,
+  sourceWorkingTreeChanges,
   methodology: 'Static TypeScript AST inventory. Reachability follows relative runtime imports from App.tsx, not permissions or runtime conditions. API call absence alone is not a defect: hooks/context may own persistence. Controls include repeated/template source nodes, not rendered instance counts. Classification requires the accompanying manual audit.',
   totals: { componentFiles: surfaces.length, reachableComponentFiles: surfaces.filter(row => row.reachableFromAppImports).length, nativeControlNodes: surfaces.reduce((sum, row) => sum + row.controls.filter(c => ['button', 'input', 'select', 'textarea', 'form', 'a'].includes(c.tag)).length, 0), allControlCandidates: surfaces.reduce((sum, row) => sum + row.controls.length, 0), contextCallbacks: contextActions.length, contextCallbacksWithDirectApiCalls: contextActions.filter(row => row.apiCalls.length).length },
   surfaces, contextActions,

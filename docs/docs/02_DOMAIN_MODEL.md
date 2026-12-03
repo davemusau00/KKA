@@ -1,5 +1,7 @@
 # 02. Domain Model
 
+> **Specification status:** domain capabilities described here are product targets unless the current release register confirms implementation and acceptance. See [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and [the current roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Organization
 
 Represents the law firm.

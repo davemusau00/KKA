@@ -1,5 +1,8 @@
 # 21 - Firm Marks, Signatures, Stamps and Execution Blocks
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. Purpose
 
 The uploaded reference image demonstrates an execution block containing the phrases `Drawn, Signed & Delivered`, the name `Kariuki Kagunda, SC`, a professional title line and a boxed `OFFICIAL FIRM SEAL` treatment. The image is a design/reference asset, not proof of authorization, legal status or cryptographic signing capability.

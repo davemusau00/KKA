@@ -1,8 +1,11 @@
 # Kariuki Kagunda & Co. Advocates OS
 
-> Current delivery authority: [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md), [VALIDATION_STATUS.md](../VALIDATION_STATUS.md), [PRODUCTION_CONVERSION.md](PRODUCTION_CONVERSION.md), [PROJECT_STATE.md](PROJECT_STATE.md), and [PREDEPLOYMENT_FOUNDATION.md](PREDEPLOYMENT_FOUNDATION.md). The approved product launches after all agreed phases pass. Online, server-confirmed business writes are required; offline synchronization is deferred. The frontend is `https://os.kariukikagunda.com` and the API is `https://api.kariukikagunda.com/api/v1`. Older MVP, same-host proxy and seed instructions below are historical specifications and do not override these decisions.
+> **Current documentation authority:** [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) records source and acceptance status; [PROJECT_STATE.md](PROJECT_STATE.md) records dated verification evidence; [the Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) defines the development order. The reviewed `main` revision is not release accepted. This document and the numbered product specifications define product and architecture targets; they do not assert that every target is implemented. Business writes are online and server-confirmed; offline synchronization remains deferred. Current frontend dependency versions are in `apps/web/package.json` (React 19 and Vite 6 at the reviewed revision). Older stack proposals below are not implementation requirements unless they are re-approved through an ADR.
+
 ## Full-Scale Modern MVP Developer Documentation
 ### VPS / Self-Hosted Backend Edition
+
+This is the maintained product and architecture specification. Implementation status is separate; use the current release register and roadmap linked above before treating any capability or stack choice below as present-day fact.
 
 This repository specification defines the first production-capable MVP of the internal operating system for Kariuki Kagunda & Co. Advocates, a Kenyan law firm with two branches and a personal-injury-heavy practice.
 
@@ -21,7 +24,7 @@ The infrastructure is deliberately **self-hosted on a VPS**. The application own
 7. Staff, branch, role and user administration
 8. Dashboards, reporting and search
 9. Google, email and WhatsApp integration
-10. Offline-capable PWA behavior
+10. Future offline-capable PWA behavior, deferred until an explicit safe-sync design and acceptance
 11. Later client portal and advanced compliance/security hardening
 
 ## Core architectural rule
@@ -48,9 +51,9 @@ The system must never devolve into isolated modules that merely share a navigati
 
 ---
 
-# Approved VPS technology stack
+# Historical VPS technology proposal (not the current dependency inventory)
 
-This is the default implementation stack. Coding agents must not swap core technologies without recording and approving an Architecture Decision Record (ADR).
+This proposal was written on 5 September 2026. The current frontend is React 19/Vite 6; the full-stack implementation has since evolved. Check current workspace manifests and `docs/CURRENT_RELEASE_STATE.md` before relying on any version or component listed below. A proposal here is not approval to add or migrate a dependency; use an ADR for a change to the current architecture.
 
 ## Frontend
 
@@ -294,7 +297,7 @@ Start here:
 - Every major object must be globally searchable by at least its reference/name.
 - Every matter-relevant object must be linkable back to a matter.
 - All visible features must work end-to-end or be hidden behind a feature flag.
-- Offline behavior must be explicit. Never silently discard offline writes.
+- Offline business writes are deferred. If a future approved workflow retains pending work locally, it must make that state explicit and never silently discard it.
 - PostgreSQL is authoritative for business data.
 - Redis is never the sole durable store for legal or financial information.
 - Documents are never stored inside disposable application containers.

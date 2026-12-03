@@ -1,9 +1,15 @@
-# Current Validation Scope (2026-09-13)
+# Validation Status
 
-The current validation evidence is recorded across [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md), [PROJECT_STATE.md](docs/PROJECT_STATE.md), and [DOCUMENT_WORKFLOWS.md](docs/DOCUMENT_WORKFLOWS.md). Monorepo typechecking, production builds, and comprehensive authorization/access suites pass cleanly without regression.
+> **Current review (2026-12-03):** the reviewed baseline revision is `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on `main`. The latest visible predeployment run failed at authorization and record-access regressions; the four preceding runs visible in the review also failed. Later acceptance stages were skipped. See [the current release register](docs/CURRENT_RELEASE_STATE.md), [dated evidence](docs/PROJECT_STATE.md), and [the readiness roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
 
----
+- **CI:** failure on the reviewed baseline; it does not validate the current working-tree changes. [Latest visible run](https://github.com/davemusau00/KKA/actions/runs/35467381500).
+- **Application checks in this documentation pass:** no application test suite, typecheck, or production build was run.
+- **Local documentation checks:** Markdown links, JSON parsing, and canonical/package mirror consistency were checked.
+- **Production, external providers, migration, and restore:** not inspected or exercised; these remain release gates.
 
+## Historical validation evidence — last recorded 2026-09-13
+
+The following record is retained from the original validation file. Its pass statements and test counts apply only to that historical revision and environment; they are not current release evidence.
 # Codebase Validation Status
 
 **Last Verified**: 2026-09-13

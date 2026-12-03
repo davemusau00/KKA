@@ -1,5 +1,7 @@
 # Enterprise Subsystems Increment
 
+> **Historical implementation snapshot.** The increment list records delivered code scope, not current release acceptance. Current status and remaining staff self-service work are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) and [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). Help Center/onboarding progress is now server-persisted; the earlier UI-preference-only note below has been corrected.
+
 This increment activates KKA data models that already existed in `prisma/schema.prisma` but did not yet have complete operational UI/API coverage. It intentionally adds **no Prisma migration**.
 
 ## Included
@@ -43,7 +45,7 @@ This increment activates KKA data models that already existed in `prisma/schema.
 ### Help Center
 - Task-oriented OS field guide.
 - Searchable FAQ.
-- Lightweight guided onboarding progress stored only as a UI preference.
+- Help Center and role-guided onboarding progress persisted through server onboarding state; current acceptance and contextual-help gaps remain tracked in the release register.
 
 ## Routes
 

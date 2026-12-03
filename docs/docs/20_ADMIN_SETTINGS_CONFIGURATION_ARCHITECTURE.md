@@ -1,5 +1,14 @@
 # 20 - Administration, Settings and Configuration Architecture
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
+## Firm Setup Centre
+
+Expose a guided, permission-aware setup checklist for firm identity, branches, staff invitations, roles/access, matter numbering, finance accounts, leave policy, document templates/marks, communications, website, backup/recovery, and training. Calculate completion from authoritative server configuration wherever possible; a manually checked box must not imply that configuration is present or operational. Show the responsible role, required evidence, and a direct action for each incomplete step. Do not let setup guidance bypass the underlying setting permissions or approval requirements.
+
+This is a planned capability; the current onboarding wizard is account/role orientation and is not the full firm configuration centre. See [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Purpose
 
 Configuration is a first-class product surface. The full product must not require source-code changes for ordinary firm administration. Authorized administrators should be able to configure how the firm works while the platform preserves safe defaults, validation, auditability, version history and scope inheritance.

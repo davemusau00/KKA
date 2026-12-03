@@ -2,6 +2,8 @@
 
 Updated 2026-09-07. This record covers install, browser/API transport and authorization corrections. Broader launch phases remain tracked in [PRODUCTION_CONVERSION.md](PRODUCTION_CONVERSION.md).
 
+> **Evidence date matters:** this document records a foundation increment and local acceptance from its original verification period. It does not establish that the current `main` revision passes CI, that the production domains are live, or that production/recovery acceptance is complete. See [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) and the [current readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## Clean install
 
 1. Install the repository Node/pnpm versions, then `pnpm install --frozen-lockfile`.

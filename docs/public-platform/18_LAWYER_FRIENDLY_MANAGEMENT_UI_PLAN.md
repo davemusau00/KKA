@@ -1,5 +1,9 @@
 # Lawyer-friendly Website & Growth management UI
 
+**Current source review:** 2026-12-02. The implementation already includes structured settings, pages, content, forms, media, publishing, typed form snapshots, and private draft preview. The page editor still needs unsaved-change protection and visible linked-resource load failures; the inspected section contract/editor does not have a multi-slide hero type. Authenticated end-to-end acceptance and live production behavior are not established by this review.
+
+Follow [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) for current evidence and [the readiness roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for delivery order. The status and acceptance results recorded later in this plan refer to the implementation period in which they were run.
+
 Status: implementation slice in progress. Structured settings, pages, content, forms, media, publishing, typed form snapshots, and live draft preview are implemented locally; authenticated browser acceptance remains to be run.
 
 This plan refactors the internal Website & Growth workspace for lawyers and other non-technical firm users. The internal LawFirm OS visual language remains the management UI standard. The public-site reference is shown through the private preview iframe; public CSS and internal OS CSS remain separate.

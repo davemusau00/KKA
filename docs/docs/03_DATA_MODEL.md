@@ -1,5 +1,7 @@
 # 03. Data Model Guidance
 
+> **Specification status:** this document describes the desired data model and does not assert that each entity or workflow is present in the current schema. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and the active implementation sequence in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 This document explains implementation decisions beyond `database/schema.sql`.
 
 ## 0. Persistence implementation

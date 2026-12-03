@@ -1,5 +1,7 @@
 # 00. Product Charter
 
+> **Current product direction:** complete and self-service operation is the next product phase. This charter is the target contract; current implementation evidence is in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md), and the dependency-ordered plan is in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). A visible capability is complete only when it is authoritative, permissioned, recoverable, and accepted end to end.
+
 ## Product name
 
 Working name: **Kariuki Kagunda Lawfirm OS**

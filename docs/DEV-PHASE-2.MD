@@ -1,3 +1,7 @@
+# Historical proposal — superseded by current implementation evidence
+
+> This proposal predates the present server-persisted onboarding, role-based tours, Help Center, calculated leave services, and current monorepo. It is preserved for provenance, not as the active implementation plan. For existing capabilities and remaining work, use [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) and [the current roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 Phase 2: Adoption, Navigation & Operational Intelligence
 
 I’d build it as two tightly related increments, while continuing to defer the broad acceptance/test pass until the functionality is in place.

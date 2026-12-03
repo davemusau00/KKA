@@ -1,6 +1,8 @@
 # Kariuki Kagunda & Co. Advocates OS
 ## Master Developer Guide — VPS / Self-Hosted Edition
 
+> **Current source of truth:** [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md), [PROJECT_STATE.md](PROJECT_STATE.md), and [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). This concatenated guide includes historical target specifications. At the reviewed revision the web app uses React 19/Vite 6; do not treat older Vite 8, TanStack Router, Dexie, or PWA proposals below as installed dependencies. Read `apps/web/package.json` and the workspace manifests before implementation. Current CI is not green and the reviewed code is not release accepted.
+
 
 ---
 
@@ -25,8 +27,10 @@ The infrastructure is deliberately **self-hosted on a VPS**. The application own
 7. Staff, branch, role and user administration
 8. Dashboards, reporting and search
 9. Google, email and WhatsApp integration
-10. Offline-capable PWA behavior
+10. Future offline-capable PWA behavior (deferred; no business-write synchronization in the current delivery plan)
 11. Later client portal and advanced compliance/security hardening
+
+**Current delivery boundary:** online, server-confirmed business operations and the self-service/readiness roadmap take precedence. Offline mutation queues and synchronization are deferred. Treat this concatenated guide as a historical product target where it conflicts with [the current release register](CURRENT_RELEASE_STATE.md) or [roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
 
 ## Core architectural rule
 
@@ -52,9 +56,11 @@ The system must never devolve into isolated modules that merely share a navigati
 
 ---
 
-# Approved VPS technology stack
+# Historical full-product target stack
 
-This is the default implementation stack. Coding agents must not swap core technologies without recording and approving an Architecture Decision Record (ADR).
+The stack below is a proposal from the September full-product specification, not a live dependency inventory. Current code uses React 19/Vite 6 in `apps/web`; inspect manifests and the current architecture documents before proposing a stack change. The December roadmap preserves the current architecture and requires an ADR for changes.
+
+This was a proposed target stack in the September 2026 specification, not the current dependency inventory. Current frontend dependencies are React 19/Vite 6. Verify the workspace manifests and current release register before implementation; use an ADR for proposed architecture changes.
 
 ## Frontend
 
@@ -298,7 +304,7 @@ Start here:
 - Every major object must be globally searchable by at least its reference/name.
 - Every matter-relevant object must be linkable back to a matter.
 - All visible features must work end-to-end or be hidden behind a feature flag.
-- Offline behavior must be explicit. Never silently discard offline writes.
+- Offline business writes are deferred. If a future approved workflow retains pending work locally, it must make that state explicit and never silently discard it.
 - PostgreSQL is authoritative for business data.
 - Redis is never the sole durable store for legal or financial information.
 - Documents are never stored inside disposable application containers.
@@ -386,20 +392,11 @@ Matter stages, task statuses, event types, expense categories and document state
 - database configuration where admin-configurable,
 - workflow template data where practice-specific.
 
-### 3.5 Approved core stack
+### 3.5 Current core stack and architecture changes
 
-Unless an ADR explicitly changes it, use:
+The reviewed web package uses React 19 and Vite 6. The monorepo includes the NestJS/Fastify API, Prisma 7/PostgreSQL data layer, Redis/BullMQ worker, shared contracts, document engine, and Docker/Caddy deployment configuration. Confirm exact versions and scripts from current package manifests before making changes.
 
-- React 19 + Vite 8 frontend
-- Node.js 24 LTS
-- NestJS + Fastify backend
-- Prisma ORM 7.x
-- PostgreSQL 18
-- Redis 8.2 Extended Support
-- BullMQ
-- Caddy
-- Docker Compose
-- Dexie + Workbox/vite-plugin-pwa for offline/PWA
+Vite 8, TanStack Router, Dexie, and Workbox/PWA are proposals in older full-product specifications, not current dependencies. Do not add or migrate to them merely because an older document mentions them. Record an ADR before changing the approved architecture.
 
 Do not re-introduce Supabase, Firebase, Appwrite, PocketBase or another hosted backend/BaaS.
 
@@ -427,7 +424,7 @@ Implement by vertical slice, not by "all database first, then all UI".
 
 A valid slice is:
 
-`create matter -> save -> assign -> display -> search -> edit -> audit -> offline-safe behavior -> test`
+`create matter -> server-confirmed save -> assign -> display -> search -> edit -> audit -> failure/retry behavior -> test`
 
 Then move to the next slice.
 
@@ -573,7 +570,7 @@ These invariants must not be violated.
 10. Client money and office money must remain distinguishable in the data model.
 11. A stage handoff must identify from/to ownership and time.
 12. Branch-scoped users must not accidentally see another branch's restricted work.
-13. Offline mutations must never be silently lost.
+13. If a future approved offline mutation exists, it must never be silently lost; the current delivery plan has no offline business-write queue.
 14. Deleted records with legal/financial significance should usually be archived/voided, not hard deleted.
 15. The audit/activity feed is append-oriented.
 
@@ -599,31 +596,7 @@ These invariants must not be violated.
 
 ## 8. Offline rules
 
-Do not attempt to make every screen fully offline in MVP.
-
-Offline-capable:
-- app shell,
-- recently viewed matters,
-- user's task list,
-- upcoming calendar items,
-- recently viewed document metadata,
-- cached PDF/image previews when intentionally opened,
-- draft notes,
-- draft tasks,
-- queued task status changes,
-- queued expense drafts,
-- queued client/matter notes.
-
-Online-required:
-- first-time authentication,
-- Google sync,
-- WhatsApp/email sending,
-- large document uploads unless explicitly queued,
-- bank/M-Pesa imports,
-- full global search outside local cache,
-- actions requiring server-side uniqueness if safe offline resolution is not possible.
-
-Never claim a queued action has synced until server confirms.
+Business writes are online and server-confirmed in the current delivery plan; offline mutation queues and synchronization are deferred. Do not add local business write queues or present cached/local changes as saved without an approved design and acceptance evidence. A future offline capability must define idempotency, conflicts, authorization revalidation, and clear pending/synced/failed states. Never claim synchronization before server confirmation.
 
 ---
 
@@ -659,7 +632,9 @@ If any condition fails, label the item PARTIAL.
 
 ---
 
-# Master Prompt for an Agentic Coding AI
+# Historical master prompt for an agentic coding AI
+
+The prompt below preserves the original full-product specification and is not the active agent contract. Use [`agentic/AGENTS.md`](agentic/AGENTS.md) and [`agentic/BUILD_PROMPT.md`](agentic/BUILD_PROMPT.md) for current source, dependency, offline-write, and release rules.
 
 You are the implementation agent for **Kariuki Kagunda & Co. Advocates OS**, a two-branch Kenyan law-firm operating system.
 
@@ -667,7 +642,9 @@ Your job is to build the application, not merely produce mockups.
 
 Read `agentic/AGENTS.md` first. Then read the relevant documentation before each task.
 
-## Approved technical architecture
+## Historical technical architecture proposal
+
+The version list below is not approved as a current dependency inventory. The reviewed frontend is React 19/Vite 6; inspect current manifests and use an ADR before changing the active architecture.
 
 Build against the following stack unless an ADR is explicitly approved:
 
@@ -1306,7 +1283,9 @@ Caddy handles:
 - access logs
 - SPA fallback
 
-## 14. Offline architecture
+## 14. Offline architecture (future target; deferred)
+
+This section describes a possible future design only. Current business mutations must remain online and server-confirmed; do not add the cache or mutation queue below without an approved design and end-to-end acceptance.
 
 Browser:
 - Workbox/service worker for app shell
@@ -3339,7 +3318,9 @@ Store ISO currency code for future multi-currency support.
 
 ---
 
-# 09. Offline-Capable PWA
+# 09. Offline-Capable PWA (historical future-state target; deferred)
+
+The design below is not the current implementation contract. The current roadmap defers offline business writes and synchronization; keep authoritative mutations online and server-confirmed. Do not implement Dexie, a local mutation queue, or saved-state claims from this section without an approved design and release acceptance.
 
 ## 1. Objective
 
@@ -3410,25 +3391,9 @@ Statuses:
 
 ## 6. Safe offline mutations
 
-Allowed:
-- create draft note
-- create draft task
-- update task status
-- draft expense
-- add local comment
-- draft client update
-- edit noncritical task description
+This section is a historical future-state proposal. It is not an approved current capability list. Business writes must remain online and server-confirmed; do not queue these actions locally or display them as saved. Revisit offline behavior only after a design covers idempotency, conflict resolution, permission revalidation, failure recovery, and user-visible pending/synced/failed states, with end-to-end acceptance evidence.
 
-Conditional:
-- create matter draft, but official reference assigned on sync
-
-Online required:
-- final court filing record if uniqueness/confirmation required
-- Google sync
-- message sending through email/WhatsApp
-- final financial reconciliation
-- large file upload
-- privileged approval if policy requires fresh server state
+No business mutation is currently authorized to be treated as saved solely from browser-local state. A future design may separately define private unsent drafts; those drafts must be clearly labelled and must never acquire an official reference or imply server persistence before confirmation.
 
 ## 7. Conflict behavior
 

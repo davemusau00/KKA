@@ -2,6 +2,8 @@
 
 Status: implemented with local service/database and focused browser evidence; broader staff acceptance remains open.
 
+> The detailed rules and evidence below describe the scoped leave implementation and its recorded verification. They are not a fresh test of the 2026-12-02 candidate or full staff acceptance. See [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) and the [current roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for release status and next work.
+
 ## Rules and contracts
 
 - Requests use date-only values, a configured employee policy, and a client-generated UUID for retries. The API rejects caller-supplied day totals and requests spanning multiple years; submit one request per year.

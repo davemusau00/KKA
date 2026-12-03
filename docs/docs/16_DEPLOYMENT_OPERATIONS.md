@@ -1,4 +1,6 @@
 # 16. Deployment and Operations
+
+> **Deployment target, not live evidence:** the VPS topology and procedures below do not establish that production is deployed or accepted. See [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and [the readiness roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for current release and recovery gates.
 ## VPS Production Runbook
 
 ## 1. Supported production shape

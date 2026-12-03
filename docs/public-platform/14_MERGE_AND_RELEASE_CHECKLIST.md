@@ -1,5 +1,7 @@
 # Merge and release checklist
 
+> **Historical package-integration checklist.** The public-site app and API module are already present in this checkout. Use [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) and the [current roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for current status. The checks below remain useful only where applicable to the current tree; do not repeat package-copy or integration steps without first confirming they are still outstanding.
+
 This ZIP is a complete public-platform implementation package, but it was generated outside a writable checkout of the full KKA repository. Before calling the integration production-complete:
 
 - Copy `apps/site` and public packages into KKA.

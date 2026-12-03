@@ -1,5 +1,7 @@
 # 09. Offline-Capable PWA
 
+> **Deferred capability:** the current delivery contract requires online, server-confirmed business writes. The offline mutation and synchronization concepts in this document are future product targets, not behavior that may be claimed or added without an approved design, authorization revalidation, idempotency/conflict handling, and acceptance evidence. See [the current roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Objective
 
 The app must remain useful during unreliable connectivity without creating hidden data-loss risks.
@@ -69,25 +71,15 @@ Statuses:
 
 ## 6. Safe offline mutations
 
-Allowed:
-- create draft note
-- create draft task
-- update task status
-- draft expense
-- add local comment
-- draft client update
-- edit noncritical task description
+The following historical examples are **not available or approved for current delivery**. Business writes remain online and server-confirmed. Do not interpret this list as authorization to add a local queue or mark a browser-only mutation saved. Any later offline design must first define idempotency, conflict resolution, authorization revalidation, recoverable failure states, and explicit pending/synced/failed UI, then pass end-to-end acceptance.
 
-Conditional:
-- create matter draft, but official reference assigned on sync
+No business write is currently approved to persist as an offline mutation. Private unsent drafts may be considered separately, with clear local-only labelling and no official identifier or saved-state claim.
 
 Online required:
-- final court filing record if uniqueness/confirmation required
+- all authoritative business mutations and protected approvals
 - Google sync
 - message sending through email/WhatsApp
-- final financial reconciliation
-- large file upload
-- privileged approval if policy requires fresh server state
+- document upload/versioning
 
 ## 7. Conflict behavior
 

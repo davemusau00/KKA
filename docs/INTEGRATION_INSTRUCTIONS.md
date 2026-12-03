@@ -1,5 +1,7 @@
 # Frontend & Backend Integration Runbook
 
+> **Historical integration plan — not the current persistence contract.** Its hybrid/local fallback examples and API-tier checklist predate the current server-authoritative conversion rules. Do not use browser `localStorage` as a fallback for business writes or report a local mutation as synced. Current behavior and work order are in [LOCAL_ONLY_CONVERSION_PLAN.md](LOCAL_ONLY_CONVERSION_PLAN.md), [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md), and [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 This guide documents the implementation architecture, developer workflows, and patterns used to integrate the React 19 frontend (`apps/web`) with the NestJS/Fastify backend API (`apps/api`), Prisma 7 database (`packages/database`), and BullMQ worker (`apps/worker`).
 
 ---

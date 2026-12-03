@@ -1,5 +1,7 @@
 # 08. Finance, Expenses and Matter Money
 
+> **Specification status:** the financial integrity rules remain product requirements; this document does not establish that each UI workflow is ledger-backed or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and [the current roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. MVP financial scope
 
 Build enough to manage:

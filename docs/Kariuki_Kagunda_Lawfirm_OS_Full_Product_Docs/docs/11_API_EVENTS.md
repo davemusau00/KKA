@@ -1,5 +1,7 @@
 # 11. Application Services, APIs and Events
 
+> **Specification status:** example API/event contracts may differ from current code. Verify active endpoints against repository contracts and [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); current user-workflow priorities are in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Service contracts
 
 Examples of explicit business operations.

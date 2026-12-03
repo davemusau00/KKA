@@ -1,5 +1,7 @@
 # 04. Workflow Engine and Legal Operations
 
+> **Specification status:** workflows below define intended behavior. Current connected/accepted journeys are tracked in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) defines the order for closing gaps.
+
 ## 1. Workflow engine objective
 
 The firm needs predictable operational movement without forcing every matter into a rigid one-size-fits-all path.

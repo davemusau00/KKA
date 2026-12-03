@@ -2,6 +2,25 @@
 
 ## Current Product, Engineering & Production Gap Register
 
+**Current review date:** 2026-12-02<br>
+**Reviewed revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
+**Evidence boundary:** Read-only source and public CI-history review. No local tests or production systems were exercised.
+
+This current register is summarized by [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md) and sequenced by the [Product Readiness and Self-Service Roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The reviewed revision is **not release accepted**: the latest visible predeployment run failed at authorization and record-access regressions, and four preceding visible runs failed. Critical UI workflows also retain local/context-backed operations that need authoritative server integration.
+
+| Current priority | Finding | Required evidence to close |
+|---|---|---|
+| P0 | Predeployment authorization/access regression | Corrected exact-head run passes the complete pipeline; no assumption of a production vulnerability from the failed test alone. |
+| P0 | Matter/intake and legal workflow UI still includes local/context mutation paths | Authenticated browser writes persist on the server, survive reload, are visible in a second authorized session, and are denied to unauthorized users. |
+| P0 | Court filing, pre-trial compliance, recovery, closure, and document upload flows are not all connected to authoritative server operations | Each workflow has real save/result state, audit, failure handling, and acceptance proof. |
+| P1 | Finance, approvals, reporting, portal, external providers, and remaining PI workflows require integration-specific acceptance | Provider or business status is derived from real server evidence; failure and retry behavior is explicit. |
+| P1 | CMS 2.0, accessible hero slider, reusable assistance, setup centre, and role-based onboarding are planned enhancements | Feature-specific acceptance in the roadmap and full-product acceptance matrix passes. |
+| Release gate | Production, migration, backup/restore, monitoring, staff UAT, and operational handover have not been established by this source review | Dated evidence for the deployed revision and controlled restore drill. |
+
+## Historical register snapshot — 2026-09-13
+
+The detailed findings below retain their 13 September 2026 audit basis and previous classifications. Their old percentages and “current” labels are not December release evidence; use the current summary and dated roadmap above for present decisions.
+
 **Repository:** `davemusau00/KKA`
 **Audit basis:** `main` at `e1c70cfae10898eb21a8e2d98451ca5a6e733575`
 **Audit date:** 13 September 2026

@@ -1,5 +1,8 @@
 # Public design system
 
+> **Public-site specification status:** this document defines target behavior and does not establish current completeness or live deployment. Use [CURRENT_RELEASE_STATE.md](../CURRENT_RELEASE_STATE.md) for evidence and [the current roadmap](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for delivery order.
+
+
 ## Separation rule
 `apps/site` imports only public design packages. Internal OS components, global CSS and themes are prohibited dependencies.
 

@@ -1,5 +1,7 @@
 # 06. Calendar, Tasks, Deadlines and Internal Communications
 
+> **Specification status:** the integrated workflows described here are target behavior. Verify each enabled path against [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and the current acceptance sequence in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Unified planning model
 
 Calendar, tasks and communications are linked but not identical.

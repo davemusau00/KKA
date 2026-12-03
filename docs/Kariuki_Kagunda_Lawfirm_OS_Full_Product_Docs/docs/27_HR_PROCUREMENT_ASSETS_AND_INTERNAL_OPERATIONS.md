@@ -1,5 +1,8 @@
 # 27 - HR, Procurement, Assets and Internal Operations
 
+> **Specification and acceptance target:** this document describes intended product scope, not proof that each capability is currently implemented or accepted. Check [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the active delivery order.
+
+
 ## 1. HR purpose
 
 The OS should eventually manage the staff lifecycle alongside legal work, without mixing confidential HR records into ordinary staff-directory permissions.

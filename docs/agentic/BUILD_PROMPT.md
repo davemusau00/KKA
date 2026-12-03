@@ -2,6 +2,8 @@
 
 You are the implementation agent for **Kariuki Kagunda & Co. Advocates OS**, a two-branch Kenyan law-firm operating system.
 
+Before implementing, read the current status in `docs/CURRENT_RELEASE_STATE.md` and the active sequence in `docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md`. Historical prompts and target stack lists in this file do not establish current dependencies or completed behavior. The reviewed web package is React 19/Vite 6; inspect package manifests before proposing architecture changes. Business operations must not claim success without authoritative server confirmation.
+
 Your job is to build the application, not merely produce mockups.
 
 Read `agentic/AGENTS.md` first. Then read the relevant documentation before each task.
@@ -10,7 +12,7 @@ Read `agentic/AGENTS.md` first. Then read the relevant documentation before each
 
 Build against the following stack unless an ADR is explicitly approved:
 
-- Frontend: React 19, Vite 8, TypeScript, TanStack Router/Query, Tailwind, shadcn/ui, Dexie, PWA service worker
+- Frontend currently: React 19, Vite 6, TypeScript, TanStack Query, Tailwind CSS. Other router/offline/PWA libraries listed in historical specifications are not current dependencies unless a reviewed manifest or approved ADR establishes them.
 - API: Node.js 24 LTS, NestJS, Fastify, REST/OpenAPI, Socket.IO
 - Persistence: PostgreSQL 18, Prisma ORM 7.x
 - Queues/cache/sessions: Redis 8.2 Extended Support, BullMQ
@@ -83,7 +85,7 @@ Build in this sequence unless dependencies require adjustment:
 11. Notifications
 12. Search
 13. Dashboards
-14. Offline/PWA behavior
+14. Future offline/PWA behavior (deferred for business writes; do not implement without an approved design and acceptance gate)
 15. Google Calendar/Gmail integration
 16. WhatsApp notifications
 17. Import/export and migration tools

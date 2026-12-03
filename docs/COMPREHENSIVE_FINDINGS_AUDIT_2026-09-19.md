@@ -1,5 +1,7 @@
 # Comprehensive Audit of Failing Features and Missing Integrations
 
+> **Historical audit dated 2026-09-19.** The source findings below remain useful for traceability but do not establish the current state. See [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) for the 2026-12-02 source/CI snapshot and [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for current priorities.
+
 **Date of Audit**: 19 September 2026  
 **Audited Target**: Kariuki Kagunda & Co. Advocates Lawfirm OS (`davemusau00/KKA`)  
 **Scope**: All packages (`@kka/contracts`, `@kka/database`, `@kka/document-engine`), apps (`apps/api`, `apps/worker`, `apps/web`, `apps/site`), test suites, and frontend-to-backend integration slices.
@@ -28,8 +30,8 @@ A comprehensive, code-level and test-verified audit was conducted across the mon
 
 ### 2.1 Regression in `CommunicationsService.channelWhere` (Failing Test)
 - **Files**:
-  - Implementation: [`apps/api/src/modules/communications/communications.service.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/api/src/modules/communications/communications.service.ts#L24-L41)
-  - Test: [`apps/api/test/communications-access.test.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/api/test/communications-access.test.ts#L10-L21)
+  - Implementation: [`apps/api/src/modules/communications/communications.service.ts`](../apps/api/src/modules/communications/communications.service.ts#L24-L41)
+  - Test: [`apps/api/test/communications-access.test.ts`](../apps/api/test/communications-access.test.ts#L10-L21)
 - **Command**: `pnpm --filter @kka/api test:access`
 - **Failure Output**:
   ```
@@ -90,7 +92,7 @@ A comprehensive, code-level and test-verified audit was conducted across the mon
 ---
 
 ### 2.2 Document Workflow Test Environment Requirement (`test:documents`)
-- **File**: [`apps/api/test/document-workflows.test.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/api/test/document-workflows.test.ts#L21-L23)
+- **File**: [`apps/api/test/document-workflows.test.ts`](../apps/api/test/document-workflows.test.ts#L21-L23)
 - **Command**: `pnpm --filter @kka/api test:documents`
 - **Failure Output**:
   ```
@@ -104,14 +106,14 @@ A comprehensive, code-level and test-verified audit was conducted across the mon
     assert.match(process.env.DATABASE_URL || '', /kka_documents_/, 'Use the isolated document test database');
   });
   ```
-  When executed in standard development where `.env` defines `DATABASE_URL=.../kka_os`, all 8 tests abort immediately. Sourcing [`.env.documents.local`](file:///c:/Users/Admin/Downloads/kka/KKA/.env.documents.local) (which points to `kka_documents_verified`) is required to run this suite.
+  When executed in standard development where `.env` defines `DATABASE_URL=.../kka_os`, all 8 tests abort immediately. The isolated, ignored `.env.documents.local` should point to `kka_documents_verified`; it is local configuration and must not be committed or copied into this package.
 
 ---
 
 ### 2.3 Monorepo Test Script Playwright Connection Failure (`pnpm test`)
 - **Files**:
-  - [`apps/web/package.json`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/package.json#L11): `"test": "playwright test"`
-  - [`apps/web/playwright.config.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/playwright.config.ts#L2):
+  - [`apps/web/package.json`](../apps/web/package.json#L11): `"test": "playwright test"`
+  - [`apps/web/playwright.config.ts`](../apps/web/playwright.config.ts#L2):
     ```typescript
     export default defineConfig({
       testDir: './test',
@@ -139,25 +141,25 @@ A comprehensive, code-level and test-verified audit was conducted across the mon
 
 ### 2.4 Silent Write Aborts in Connected Mode (`!enableDemoMode`)
 - **Affected Files**:
-  1. [`apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx#L51-L54):
+  1. [`apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx`](../apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx#L51-L54):
      ```typescript
      const handleSave = () => {
        if (!runtimeConfig.enableDemoMode) return;
        // ... local state save
      ```
-  2. [`apps/web/src/components/matters/workflows/RecoveryExecutionWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/RecoveryExecutionWorkspace.tsx#L40):
+  2. [`apps/web/src/components/matters/workflows/RecoveryExecutionWorkspace.tsx`](../apps/web/src/components/matters/workflows/RecoveryExecutionWorkspace.tsx#L40):
      ```typescript
      const handleSave = () => {
        if (!runtimeConfig.enableDemoMode) return;
        // ... local state save
      ```
-  3. [`apps/web/src/components/matters/workflows/MatterClosureWizard.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/MatterClosureWizard.tsx#L59):
+  3. [`apps/web/src/components/matters/workflows/MatterClosureWizard.tsx`](../apps/web/src/components/matters/workflows/MatterClosureWizard.tsx#L59):
      ```typescript
      const handleExecuteClosure = (e: React.FormEvent) => {
        e.preventDefault();
        if (!canClose || !runtimeConfig.enableDemoMode) return;
      ```
-  4. [`apps/web/src/components/matters/workflows/PreTrialComplianceWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/PreTrialComplianceWorkspace.tsx#L33):
+  4. [`apps/web/src/components/matters/workflows/PreTrialComplianceWorkspace.tsx`](../apps/web/src/components/matters/workflows/PreTrialComplianceWorkspace.tsx#L33):
      ```typescript
      const handleSave = () => {
        if (!runtimeConfig.enableDemoMode) return;
@@ -188,7 +190,7 @@ State Source:      LocalStorage / SEED_MATTERS in AppContext.tsx
 #### Detailed Deficiencies:
 1. **No API Client**: The frontend has no typed API client for the `/matters` endpoints. Only `DocumentStudio.tsx` makes a direct fetch to `/matters`.
 2. **Local Persistence**: `AppContext.tsx` (line 586) initializes `matters` from `localStorage.getItem('kka_matters')` or falls back to `SEED_MATTERS`. Newly created matters in the database are not visible in the web UI.
-3. **Stage Transitions**: In [`StageTransitionModal.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/StageTransitionModal.tsx#L30), clicking "Advance Stage" calls `advanceMatterStageExpanded` in `AppContext.tsx`, which only updates React state and creates a local `hnd-${Date.now()}` handoff record. The server gate validation endpoint (`GET /matters/:id/stage-validation/:toStage`) and stage transition mutation (`POST /matters/:id/stage-transitions`) are never invoked.
+3. **Stage Transitions**: In [`StageTransitionModal.tsx`](../apps/web/src/components/matters/workflows/StageTransitionModal.tsx#L30), clicking "Advance Stage" calls `advanceMatterStageExpanded` in `AppContext.tsx`, which only updates React state and creates a local `hnd-${Date.now()}` handoff record. The server gate validation endpoint (`GET /matters/:id/stage-validation/:toStage`) and stage transition mutation (`POST /matters/:id/stage-transitions`) are never invoked.
 
 ---
 
@@ -212,7 +214,7 @@ State Source:      InMemory courtFilingPackages & serviceQueue in AppContext.tsx
 ```
 
 #### Detailed Deficiencies:
-1. **Filing Queue**: [`CourtFilingWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx) and [`CourtOperationsWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/court/CourtOperationsWorkspace.tsx) update local `courtFilingPackages` without invoking `POST /court/filings` or `POST /court/filings/:id/transition`.
+1. **Filing Queue**: [`CourtFilingWorkspace.tsx`](../apps/web/src/components/matters/workflows/CourtFilingWorkspace.tsx) and [`CourtOperationsWorkspace.tsx`](../apps/web/src/components/court/CourtOperationsWorkspace.tsx) update local `courtFilingPackages` without invoking `POST /court/filings` or `POST /court/filings/:id/transition`.
 2. **Process Service**: Service records, attempts, and affidavits are stored in `AppContext.serviceQueue` with fake IDs (`sq-${Date.now()}`) without calling `POST /court/service` or `POST /court/service/:id/attempts`.
 
 ---
@@ -230,7 +232,7 @@ State Source:      Derived from in-memory arrays in AppContext.tsx
 ```
 
 #### Detailed Deficiencies:
-1. **Disconnected Approval List**: [`ApprovalsWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/approvals/ApprovalsWorkspace.tsx#L58-L80) synthesizes pending items by filtering local `expenses`, `documents`, `claimNegotiations`, `stageHandoffs`, and `closureAudits`.
+1. **Disconnected Approval List**: [`ApprovalsWorkspace.tsx`](../apps/web/src/components/approvals/ApprovalsWorkspace.tsx#L58-L80) synthesizes pending items by filtering local `expenses`, `documents`, `claimNegotiations`, `stageHandoffs`, and `closureAudits`.
 2. **No Decision Persistence**: Clicking "Approve" or "Reject" modifies local context variables and does not call `POST /approvals/:id/decision`. A partner approving an expense in the Approvals Hub does not update the server-side approval request.
 
 ---
@@ -252,7 +254,7 @@ State Source:      Base64 Data URLs in localStorage / AppContext.tsx
 ```
 
 #### Detailed Deficiencies:
-1. **Base64 Data URLs in LocalStorage**: In [`DocumentsWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/documents/DocumentsWorkspace.tsx#L58), file uploads are converted to Data URLs via `FileReader` and stored directly in `AppContext.documents`.
+1. **Base64 Data URLs in LocalStorage**: In [`DocumentsWorkspace.tsx`](../apps/web/src/components/documents/DocumentsWorkspace.tsx#L58), file uploads are converted to Data URLs via `FileReader` and stored directly in `AppContext.documents`.
 2. **No Multipart Stream Upload**: The Fastify multipart endpoint `POST /documents/:id/versions` is never invoked by `DocumentsWorkspace.tsx`.
 3. **No Authorized Binary Download**: Downloads read from the in-memory Data URL rather than streaming from `GET /documents/versions/:id/download`.
 
@@ -278,9 +280,9 @@ State Source:      In-memory expenses, payments, feeNotes, timeEntries in AppCon
 ```
 
 #### Detailed Deficiencies:
-1. **Mock Accounting**: [`FinanceWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/finance/FinanceWorkspace.tsx#L31-L49) computes client trust balances, accounts overview, fee notes, and requisitions using local arithmetic in `AppContext.tsx`.
+1. **Mock Accounting**: [`FinanceWorkspace.tsx`](../apps/web/src/components/finance/FinanceWorkspace.tsx#L31-L49) computes client trust balances, accounts overview, fee notes, and requisitions using local arithmetic in `AppContext.tsx`.
 2. **Missing Journal Integration**: Actions like "Apply Trust Funds" or "Disburse Expense" do not submit double-entry journal lines to `POST /finance/journals`.
-3. **Exception**: [`SettlementDistributionWorkspace.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/matters/workflows/SettlementDistributionWorkspace.tsx#L47) successfully queries `GET /finance/matters/:matterId/settlement-position`, demonstrating the correct pattern for the rest of the finance workspace.
+3. **Exception**: [`SettlementDistributionWorkspace.tsx`](../apps/web/src/components/matters/workflows/SettlementDistributionWorkspace.tsx#L47) successfully queries `GET /finance/matters/:matterId/settlement-position`, demonstrating the correct pattern for the rest of the finance workspace.
 
 ---
 
@@ -299,14 +301,14 @@ Gap:               AppContext.tsx bypasses intake.api.ts and creates in-memory r
 ```
 
 #### Detailed Deficiencies:
-1. While [`apps/web/src/lib/api/intake.api.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/lib/api/intake.api.ts#L182) properly defines `convertToMatter`, `runConflictSearch`, `clearConflict`, and `updateKyc`, [`IntakeWorkflowManager.tsx`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/web/src/components/intake/IntakeWorkflowManager.tsx#L34-L46) delegates to `AppContext.tsx`.
+1. While [`apps/web/src/lib/api/intake.api.ts`](../apps/web/src/lib/api/intake.api.ts#L182) properly defines `convertToMatter`, `runConflictSearch`, `clearConflict`, and `updateKyc`, [`IntakeWorkflowManager.tsx`](../apps/web/src/components/intake/IntakeWorkflowManager.tsx#L34-L46) delegates to `AppContext.tsx`.
 2. In `AppContext.tsx`, `convertIntakeWithWorkflow` (line 1742) allocates a simulated client (`cli-${Date.now()}`) and matter (`mat-${Date.now()}`) and appends them to local state without calling `intakeApi.convertToMatter`.
 
 ---
 
 ### 3.7 Domain Gap: Personal Injury Stage Workspaces Integration Matrix
 
-The backend provides 14 dedicated endpoints under `/personal-injury/:matterId/*` in [`personal-injury.controller.ts`](file:///c:/Users/Admin/Downloads/kka/KKA/apps/api/src/modules/personal-injury/personal-injury.controller.ts). The frontend integration status across all stage workspaces is as follows:
+The backend provides 14 dedicated endpoints under `/personal-injury/:matterId/*` in [`personal-injury.controller.ts`](../apps/api/src/modules/personal-injury/personal-injury.controller.ts). The frontend integration status across all stage workspaces is as follows:
 
 | Stage Component | Backend Target Endpoints | Integration Status | Findings & Missing Operations |
 |---|---|---|---|

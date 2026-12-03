@@ -1,5 +1,7 @@
 # 15. MVP Security Scope and Deferred Hardening
 
+> **Historical scope statement:** security decisions and implementation have evolved since this specification. Do not treat deferred labels below as authorization to weaken current controls. Current authorization/release evidence is in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md); current gate order is in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 The project has explicitly prioritized getting a full working internal MVP built before deep security/compliance work.
 
 This does **not** mean security should be ignored entirely.

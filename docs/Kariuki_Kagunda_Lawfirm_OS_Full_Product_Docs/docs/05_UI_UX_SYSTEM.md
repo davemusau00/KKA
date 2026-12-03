@@ -1,5 +1,15 @@
 # 05. UI / UX System
 
+> This is a UX target and acceptance contract, not a claim that every screen follows it today. Current implementation evidence is in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md), with current priorities in [document 38](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
+## Self-service interaction requirements
+
+Every operational screen should explain its purpose, required information, prerequisites, permission limits, save result, and next action in language appropriate to its user. Assistance belongs alongside the work: contextual help, meaningful field explanations, validation summaries, stage/prerequisite guidance, and permission-aware help.
+
+Empty-state and failure copy must distinguish a genuinely empty dataset, an active filter with no matches, insufficient permission, an unavailable API, and incomplete firm setup. A save indicator may say “saved” only after the authoritative operation succeeds. Protect unsaved work and provide a recoverable draft where the workflow supports drafts. Do not expose restricted record existence through help or error messages.
+
+See [the current readiness roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for phased acceptance and the in-app Help Center for role procedures.
+
 ## 1. Product feel
 
 The application should feel:

@@ -1,5 +1,7 @@
 # 32 - Research Grounding and Source Register
 
+> This is a product and research grounding register, not a current-law or current-implementation status report. Revalidate laws, court practice, provider behavior, and firm policy before enforcing them. Current code and delivery evidence are in [`CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) and [the readiness roadmap](38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## 1. Purpose
 
 This register distinguishes legal/operational grounding from product-design inference. It is not legal advice and does not substitute for counsel validating the current law, rules, court practice or firm policy before the product enforces a deadline or financial rule.

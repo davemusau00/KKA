@@ -2,6 +2,8 @@
 
 Updated 2026-09-07. This evidence covers the branding/document milestone, not completion of the broader law-firm OS.
 
+> This is dated local implementation evidence, not current release acceptance. The current document workflow gaps and server integration requirements are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md) and [the readiness roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+
 ## Implemented workflows
 
 - Firm Profile uploads, previews, persists, replaces and restores the app logo. The firm setting selects an immutable LOGO version. Public branding is scoped by `PUBLIC_BRANDING_FIRM_ID`; stamps, signature files and history remain authenticated. The default pillar source is preserved, with display opacity corrected for its unusually faint alpha channel.
