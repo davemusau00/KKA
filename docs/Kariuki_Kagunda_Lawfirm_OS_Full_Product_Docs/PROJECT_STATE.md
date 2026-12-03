@@ -2,11 +2,28 @@
 
 > Current cross-domain status is maintained in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). This file records dated verification evidence and remains the evidence ledger.
 
-**Current review:** 2026-12-02<br>
-**Reviewed revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
-**Review type:** Read-only source and CI-history review; no local test, production, provider, or restore-drill execution.
+**Current review:** 2026-12-03<br>
+**Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
+**Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
+**Review type:** Source and public CI-history review. No local test suite was run on the implementation base; no production, provider, or restore-drill execution occurred.
 
-The latest visible predeployment run on this revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The prioritized work sequence is in the [Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md).
+The latest visible predeployment run on the source-audit revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The implementation base adds committed Help Center, tour, onboarding, and inventory-script changes that this run did not test. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The adopted work sequence is in [the v2.1 implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md), with evidence tracked in [acceptance_tracker.csv](self-service/acceptance_tracker.csv).
+
+## Implementation evidence - 2026-12-03
+
+- `pnpm --filter @kka/api test:access`: 106 passed, 0 failed, 0 skipped after correcting the communications query-shape assertion.
+- `pnpm --filter @kka/api test:access`: 112 passed, 0 failed, 0 skipped after wiring the intake create/conflict/KYC/partner-decision/decline/convert flow to server operations and adding approval-reset/partner-role regression coverage.
+- `pnpm --filter @kka/api test:access`: **116 passed, 0 failed, 0 skipped** after adding server-side stage-gate, skipped-stage, assignment and partner-override checks.
+- `pnpm --filter @kka/api typecheck` and `pnpm --filter @kka/web typecheck`: passed after the task lifecycle slice. A full monorepo build passed at the prior matter/stage checkpoint; rerun after the task changes before using it as a candidate release gate.
+- Matter detail edits, stage gate validation, handoff transition and recipient acknowledgment now use canonical API records. DB-backed matter-stage acceptance is wired into CI but skipped locally because Docker Desktop's service is stopped. Browser persistence and second-session checks remain pending.
+- Added a PostgreSQL-backed communications visibility truth table and CI invocation after migration/fixture setup. Local execution was skipped because this host has no PostgreSQL or Docker service. The CI result is pending.
+- Added a PostgreSQL-backed intake conversion test and CI invocation for conflict/KYC prerequisites, same-firm active assignments, canonical matter creation, idempotent retry, private channel, parties and audit. Locally it was discovered and skipped because the test database URL/enable flag is not configured and Docker engine is stopped; it is not a pass.
+- Intake conversion unit coverage does not replace T-03. No authenticated browser persistence/second-session run has been completed.
+- Enabled the gated Website & Growth Playwright suite in the CI browser step. No full browser suite or complete predeployment workflow has run on this implementation branch yet.
+- `pnpm --filter @kka/api test:access`: **119 passed, 0 failed, 0 skipped** at the intermediate task dependency-transition, override-permission/reason, and cycle-regression checkpoint; superseded by the latest 124-test candidate result below. Focused task tests passed 6/6 at that checkpoint.
+- Task creation/update/status/dependency calls now send complete typed DTOs and hydrate canonical responses. Temporary task IDs and early success returns were removed. Server enforcement covers active same-firm assignees, matter visibility, incomplete prerequisite checks before starting/completing, cycle rejection, and dedicated permission plus written reason for a dependency override.
+- Added `tasks-lifecycle.database.test.ts` and a CI PostgreSQL gate for create/update/dependency/status/override persistence. The local DB test was skipped because the gate and Docker database are unavailable; it is not a pass. Authenticated browser/reload/second-session acceptance remains pending.
+- Latest candidate evidence: `pnpm --filter @kka/api test:access` **124 passed, 0 failed, 0 skipped**; API and web typechecks pass; full `pnpm build` passes with Vite large-chunk warnings for the web app and PDF worker. Four PostgreSQL-backed acceptance suites (communications, intake conversion, matter-stage transition and task lifecycle) are wired into CI, but local invocations were skipped because acceptance gates were disabled and Docker Engine was unavailable. Do not treat those as passing database evidence. New-client shortcuts that bypass intake were removed; authenticated browser persistence/reload/second-session checks and full candidate CI remain open.
 
 ## Historical verification ledger — 2026-09-13
 
@@ -14,7 +31,7 @@ The material below records the state and test results last entered on 13 Septemb
 
 ## Historical product and launch authority — 2026-09-13
 
-The current release decision is in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md), and current work order and exit gates are in [the Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The historical conversion plan and hostnames below are not evidence of current deployment or acceptance. Business writes remain online and server-confirmed; offline synchronization is deferred.
+The historical 13 September product/launch note linked to the roadmap available at that time. The current release decision remains in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md); the adopted v2.1 work order and exit gates are in [the implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md). The historical conversion plan and hostnames below are not evidence of current deployment or acceptance. Business writes remain online and server-confirmed; offline synchronization is deferred.
 
 The implementation register for local-only conversion work is [LOCAL_ONLY_CONVERSION_PLAN.md](LOCAL_ONLY_CONVERSION_PLAN.md). It covers work that can be built and verified against the local API, PostgreSQL, Redis, worker and browser stack without deployment or external provider credentials.
 

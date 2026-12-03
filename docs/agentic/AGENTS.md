@@ -5,7 +5,7 @@ This file is the operating contract for any coding AI working on Kariuki Kagunda
 
 The agent must treat this documentation set as the source of truth.
 
-> **Current implementation authority:** use [`docs/CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [`docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md`](../docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for delivery order. Product specifications remain targets; do not treat them as proof that a feature or release is accepted.
+> **Current implementation authority:** use [`docs/CURRENT_RELEASE_STATE.md`](../CURRENT_RELEASE_STATE.md) for evidence and [`docs/self-service/11_IMPLEMENTATION_ROADMAP.md`](../self-service/11_IMPLEMENTATION_ROADMAP.md) plus [`docs/self-service/acceptance_tracker.csv`](../self-service/acceptance_tracker.csv) for delivery order and issue status. The adopted v2.1 agent contract is in [`12_AGENT_INSTRUCTIONS.md`](../self-service/12_AGENT_INSTRUCTIONS.md). Product specifications remain targets; do not treat them as proof that a feature or release is accepted.
 
 ---
 

@@ -1,6 +1,6 @@
 # Kariuki Kagunda & Co. Advocates OS
 
-> **Current readiness:** the reviewed `main` revision is not release accepted. See [the current release register](docs/CURRENT_RELEASE_STATE.md), [dated project evidence](docs/PROJECT_STATE.md), and [the Product Readiness and Self-Service Roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). The latest visible predeployment run failed at authorization and record-access regressions; older passing reports are historical until rerun on a candidate revision.
+> **Current readiness:** the reviewed source revision is not release accepted. See [the current release register](docs/CURRENT_RELEASE_STATE.md), [dated project evidence](docs/PROJECT_STATE.md), and the adopted [v2.1 implementation roadmap](docs/self-service/11_IMPLEMENTATION_ROADMAP.md) with its [acceptance tracker](docs/self-service/acceptance_tracker.csv). The latest visible predeployment run failed at authorization and record-access regressions; older passing reports are historical until rerun on a candidate revision.
 
 Enterprise law-firm operating system for Kariuki Kagunda & Co. Advocates, built as a unified TypeScript monorepo with an interactive React frontend, NestJS/Fastify API, BullMQ worker, and Prisma 7 database.
 
@@ -150,7 +150,7 @@ See [CURRENT_RELEASE_STATE.md](docs/CURRENT_RELEASE_STATE.md), [VALIDATION_STATU
 
 ## 5. Production conversion status
 
-The current dependency-ordered plan is [the Product Readiness and Self-Service Roadmap](docs/docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md). [PRODUCTION_CONVERSION.md](docs/PRODUCTION_CONVERSION.md) is retained as a broader historical conversion plan; [DOCUMENT_WORKFLOWS.md](docs/DOCUMENT_WORKFLOWS.md) and [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md) contain scoped historical verification that does not establish current release acceptance.
+The current dependency-ordered plan is [the adopted v2.1 implementation roadmap](docs/self-service/11_IMPLEMENTATION_ROADMAP.md), tracked by [acceptance_tracker.csv](docs/self-service/acceptance_tracker.csv). [PRODUCTION_CONVERSION.md](docs/PRODUCTION_CONVERSION.md) is retained as a broader historical conversion plan; [DOCUMENT_WORKFLOWS.md](docs/DOCUMENT_WORKFLOWS.md) and [PREDEPLOYMENT_FOUNDATION.md](docs/PREDEPLOYMENT_FOUNDATION.md) contain scoped historical verification that does not establish current release acceptance.
 
 Demo seed data and persona-switching tools are development-only. Some legacy business mutations still exist in `AppContext.tsx` and are not authoritative until connected to a server-confirmed workflow. API failure must not expose synthetic records or report local work as saved. [PROJECT_STATE.md](docs/PROJECT_STATE.md) lists dated evidence; the historical hybrid-bridge tier matrix is superseded.
 

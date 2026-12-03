@@ -1,27 +1,31 @@
 # KKA Current Release State
 
-**Current review date:** 2026-12-02<br>
-**Reviewed repository revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on `main`<br>
-**Evidence boundary:** Read-only source review plus public CI history. No local tests, production database, live VPS, provider credentials, or authenticated production journeys were exercised for this review.
+**Current review date:** 2026-12-03<br>
+**Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` on `main`<br>
+**Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
+**Candidate branch:** `firmos-v2.1-operational-completion-2026-12-03`<br>
+**Evidence boundary:** Source inspection, public CI history, and the explicitly recorded local access-suite run below. No full CI, local PostgreSQL-backed acceptance, live VPS, provider credentials, or authenticated production journey was exercised.
 
-> This is the current implementation and acceptance register. The 2026-09-13 evidence below is retained as historical verification and does not establish current passing status. See the [Product Readiness and Self-Service Roadmap](docs/38_PRODUCT_READINESS_SELF_SERVICE_ROADMAP_2026-12-02.md) for the sequenced work and acceptance targets.
+> This is the current implementation and acceptance register. The 2026-09-13 evidence below is retained as historical verification and does not establish current passing status. The [adopted v2.1 roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md) and [acceptance tracker](self-service/acceptance_tracker.csv) control forward delivery.
 
-> **Working-tree overlay (2026-12-03):** the documentation update also changes the in-app Help Center, guided tours, and onboarding copy, including a website and publishing chapter. These edits are not part of the reviewed revision or its CI run, and no application checks were run on them; do not treat them as released.
+> **Committed implementation-base changes (2026-12-03):** revision `9db3f2b` includes updates to the Help Center, role tours, onboarding copy, and UI inventory audit script. The Help Center now has chapter 17 for Website Studio and publishing. These changes postdate the `de743ac8` source audit and have not passed a fresh full acceptance run; do not treat them as release accepted.
 
-## Current readiness snapshot — 2026-12-02
+> **Implementation progress (2026-12-03):** on `firmos-v2.1-operational-completion-2026-12-03`, intake conversion, authoritative matter detail/stage handoff, and task create/update/status/dependency flows are server-wired. Task UI uses canonical API records and waits for server confirmation; the API enforces firm/matter scope, active same-firm assignee/reviewer access, prerequisite completion, dependency-cycle safety, and permissioned, reasoned overrides. Direct new-client creation shortcuts now route through intake. The latest `pnpm --filter @kka/api test:access` result is 124/124; API and web typechecks and the full monorepo build pass (with Vite large-chunk warnings). PostgreSQL-backed communications, intake, matter-stage and task tests are wired into CI, but local database acceptance did not execute because the Docker engine is unavailable and the gates were disabled. Authenticated browser persistence, reload and second-session acceptance remain open. These slices are SOURCE-WIRED, not release-accepted.
+
+## Current readiness snapshot — 2026-12-03
 
 | Area | Source-reviewed state | Acceptance state |
 |---|---|---|
 | Repository and architecture | The reviewed `main` revision contains the React 19/Vite 6 web app, NestJS/Fastify API, Prisma/PostgreSQL, Redis/BullMQ worker, shared contracts, and public-site app. | Architecture presence is not release acceptance. |
 | CI and authorization | The latest visible predeployment run, [#77](https://github.com/davemusau00/KKA/actions/runs/35467381500), failed at authorization and record-access regressions; the four preceding visible runs also failed. | **Release blocked** until the failure is understood, corrected, and the complete candidate pipeline passes. This does not by itself establish a live access vulnerability. |
-| Matter and intake UI | `AppContext` still contains local business collections and local mutation paths for matter creation/intake conversion while server operations also exist. | **Unaccepted** until each workflow is server-authoritative, authorized, failure-safe, and proven across sessions. |
+| Matter, intake, and tasks | Intake records and conversion hydrate and mutate through the API; conversion returns canonical matter IDs and validates partner/firm/branch assignments. Matter detail edits use strict server DTOs and stale-write checks. Stage gates, transitions, handoffs and acknowledgments are server-backed. Task create/edit/status/dependency actions use canonical API records; dependency gates, cycle checks and reasoned overrides run server-side. The UI does not invent saved task IDs or report task completion before API confirmation. | **Intake, matter/stage, and task slices are SOURCE-WIRED, not accepted.** PostgreSQL and authenticated browser tests must prove gate enforcement, persistence after reload, second-session visibility, authorization denial, stale-write behavior and safe failure before T-03/T-04/T-05 pass. General matter creation and other legal workspace mutations remain unaccepted. |
 | Court filing, pre-trial, recovery, closure | Inspected workspaces save through context state; connected-mode handlers block some operations without a connected server mutation. | **Operational blockers** until connected end-to-end or clearly unavailable with no apparent success. |
 | Documents | A legacy document explorer retains browser Data URL handling; server-side private versioned storage and authorized download paths exist. | **Unaccepted** until visible upload, retrieval, review, and version flows use the protected server path. |
-| Communications access | CI reports an authorization/record-access regression. | **Unresolved regression.** Reconcile the failing test and database-backed behavior; do not call it a confirmed production exploit. |
+| Communications access | The predicate assertion now matches channel-level fields and the current access suite passes 124/124, including the source-level communications cases. The PostgreSQL truth-table test is wired into CI but not locally executed. | **Source/unit regression corrected; database acceptance pending.** Do not infer a production access defect or claim end-to-end closure until CI DB and browser evidence pass. |
 | Finance, approvals, reports, portal, and remaining legal workspaces | Backend capabilities and UI integrations differ by workflow; this review did not run authenticated end-to-end acceptance. | **Acceptance incomplete.** Validate each enabled operation against authoritative records and current permissions. |
 | Website & Growth | Structured page/content/forms/media editing, preview, publishing history, and release publishing are present. The reviewed editor has unsaved-work and linked-resource error gaps. | **Existing CMS foundation; improvement and authenticated acceptance remain.** |
 | Homepage hero slider | Existing website section types include `HERO` and `HERO_JUSTICE`; no dedicated multi-slide contract/editor type was found. | **Proposed.** Extend the current contracts, editor, public renderer, snapshots, and release tests. |
-| Help and onboarding | The application includes a Help Center, 16 manual chapters, role-based tours, and server-persisted onboarding progress. | **Existing foundation; contextual guidance and firm setup centre remain planned.** |
+| Help and onboarding | The implementation base includes a Help Center with 17 manual chapters, role-based tours, and server-persisted onboarding progress. | **Existing foundation; committed guidance changes remain unverified. Contextual help and firm setup centre remain planned.** |
 | Production and recovery | This review did not inspect live infrastructure or execute a restore. | **Not proven.** Production deployment, provider delivery, staff UAT, and recovery-drill evidence remain separate release gates. |
 
 ### Current release decision
@@ -30,10 +34,10 @@ Do not classify the reviewed revision as fully production-accepted. Close the CI
 
 ### Current source references
 
-- Frontend state and local mutation paths: [`AppContext.tsx`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/context/AppContext.tsx).
-- Court filing, pre-trial, recovery, closure, and document workspaces: [`apps/web/src/components/matters/workflows`](https://github.com/davemusau00/KKA/tree/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/matters/workflows) and [`DocumentsWorkspace.tsx`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/documents/DocumentsWorkspace.tsx).
-- Website section contract and editor: [`website.ts`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/packages/contracts/src/website.ts) and [`websiteEditorModels.ts`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/website/websiteEditorModels.ts).
-- Existing assistance surfaces: [`HelpCenterWorkspace.tsx`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/help/HelpCenterWorkspace.tsx), [`GuidedTourEngine.tsx`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/onboarding/GuidedTourEngine.tsx), and [`OnboardingWizard.tsx`](https://github.com/davemusau00/KKA/blob/de743ac8b51a92ca01efd316dc6d1e8f09f2a964/apps/web/src/components/onboarding/OnboardingWizard.tsx).
+- Frontend state and local mutation paths: [`AppContext.tsx`](../apps/web/src/context/AppContext.tsx).
+- Court filing, pre-trial, recovery, closure, and document workspaces: [`apps/web/src/components/matters/workflows`](../apps/web/src/components/matters/workflows) and [`DocumentsWorkspace.tsx`](../apps/web/src/components/documents/DocumentsWorkspace.tsx).
+- Website section contract and editor: [`website.ts`](../packages/contracts/src/website.ts) and [`websiteEditorModels.ts`](../apps/web/src/components/website/websiteEditorModels.ts).
+- Existing assistance surfaces: [`HelpCenterWorkspace.tsx`](../apps/web/src/components/help/HelpCenterWorkspace.tsx), [`GuidedTourEngine.tsx`](../apps/web/src/components/onboarding/GuidedTourEngine.tsx), and [`OnboardingWizard.tsx`](../apps/web/src/components/onboarding/OnboardingWizard.tsx).
 
 ---
 
