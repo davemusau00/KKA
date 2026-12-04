@@ -1,0 +1,28 @@
+issue_id,workstream,priority,baseline_status,proposed_owner,depends_on,acceptance_ids,baseline_evidence,implementation_sha,verification_date,evidence_link,reviewer,next_status
+REL-01,Fix authorization regression,P0,BLOCKED,Engineering,,T-02,CI 35467381500 failed; code/test shape mismatch,,2026-12-03,"119/119 access tests pass; PostgreSQL truth table and full candidate CI pending",Pending,SOURCE-WIRED
+REL-02,Execute full release gate,P0,BLOCKED,Engineering,REL-01,G1-G8,Later CI steps skipped,,,,,
+QA-01,Mandatory browser/isolated test lifecycle,P0,REPORTED GAP,Engineering,REL-01,"T-01,T-16,T-24",Audit and gated website spec,,,,,
+DOM-01,Server-backed intake conversion,P0,SOURCE GAP,Engineering/Partner,REL-01,T-03,AppContext legacy conversion,,2026-12-03,Unit tests plus intake-conversion.database.test.ts and CI gate; DB/browser T-03 pending,Pending,SOURCE-WIRED
+MAT-03,Authoritative matter detail and stage handoff,P0,REPORTED GAP,Engineering,DOM-01,T-04,19 Sep audit,,2026-12-03,"Server matter detail/edit and stage handoff paths wired; 119/119 access tests and API/web typechecks pass; DB/browser acceptance pending",Pending,SOURCE-WIRED
+MAT-04,Server-backed stage transition and handoff,P0,REPORTED GAP,Engineering,DOM-01,T-04,Local context stage mutation,,2026-12-03,"matter-stage-transition.database.test.ts wired into CI; local test skipped because Docker daemon is stopped; browser acceptance pending",Pending,SOURCE-WIRED
+TASK-01,Task/deadline end-to-end verification,P0,VERIFY,Engineering/Advocate,MAT-03,T-05,Existing backend evidence,,2026-12-03,"119/119 access tests pass; typed task API paths and tasks-lifecycle.database.test.ts wired to CI; DB/browser acceptance pending",Pending,SOURCE-WIRED
+CT-01,Court outcome propagation acceptance,P0,VERIFY,Engineering/Clerk,MAT-03,T-06,Dated backend evidence,,,,,
+DOM-02,"Court filing, service and compliance",P0,SOURCE GAP,Engineering/Clerk,MAT-03,T-07,Connected-mode disabled + audit,,,,,
+DOM-06,PI evidence and hearing/pleadings,P1,REPORTED GAP,Engineering/Advocate,MAT-03,T-08,19 Sep audit,,,,,
+DOM-03,Recovery and closure,P0,SOURCE GAP,Engineering/Partner,"MAT-03,FIN-01",T-09,Connected-mode disabled,,,,,
+DOM-04,Real document explorer integration,P0,SOURCE GAP,Engineering,MAT-03,T-10,Legacy FileReader path,,,,,
+APR-01,Unified server approvals,P0,REPORTED GAP,Engineering/Partner,DOM-04,T-11,19 Sep audit,,,,,
+FIN-01,Authoritative finance and reconciliation,P0,REPORTED GAP,Engineering/Finance,"MAT-03,APR-01",T-12,19 Sep audit,,,,,
+OPS-01,HR/procurement/knowledge acceptance,P1,VERIFY,Admin/HR,APR-01,T-13,Historical increment evidence,,,,,
+REP-01,Authoritative reports,P1,VERIFY,Engineering/Partner,"FIN-01,MAT-03",T-14,Verify server-derived data,,,,,
+PORT-01,Client portal onboarding and isolation,P1,VERIFY,Engineering/Partner,MAT-03,T-15,Current release state partial acceptance,,,,,
+CMS-01,Draft guard and loading/error states,P1,SOURCE GAP,Engineering/Editor,,T-16,PageEditor Escape handler and catch,,,,,
+CMS-02,Visual CMS and typed editors,P1,PROPOSED,Engineering/Editor,"CMS-01,UX-01","T-16,T-24",Existing CMS retained,,,,,
+CMS-03,Hero slider compatible block,P1,PROPOSED,Engineering/Editor,CMS-02,"T-17,T-24",No slider block in inspected enum,,,,,
+CMS-04,Publishing readiness and rollback,P1,PROPOSED,Engineering/Reviewer,CMS-02,"T-18,T-19,T-20",Existing release service,,,,,
+CMS-05,Website enquiry end-to-end,P1,VERIFY,Engineering/Reception,DOM-01,T-21,Dated local evidence,,,,,
+UX-01,Shared contextual help and workflow components,P1,PROPOSED,Engineering,,"T-22,T-23,T-24",Extend existing tours,,,,,
+UX-02,Firm setup centre and role adoption,P1,PROPOSED,Engineering/Admin,"UX-01,MAT-03","T-22,T-26",Server verified config,,,,,
+OPS-02,"Migration, backup, provider and staging rehearsal",P0,VERIFY,Technical operator,"FIN-01,DOM-04","T-25,G7",Live environment not inspected,,,,,
+DOCS-01,"Adopt docs, legacy banners, refresh manual",P1,PROPOSED,Engineering/Admin,,G8,Review proposed authority,,,,,
+UAT-01,Staff usability and final signoff,P0,BLOCKED,Partner/Admin,"REL-02,OPS-02,CMS-03,CMS-04,UX-02",G6-G8,No current full release acceptance,,,,,
