@@ -5,7 +5,7 @@
 **Current review:** 2026-12-05<br>
 **Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
 **Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
-**Review type:** Source and public CI-history review plus local candidate access/typecheck/build checks. No production, external provider delivery, or restore-drill execution occurred.
+**Review type:** Source and public CI-history review plus local candidate access, typecheck, build and isolated PostgreSQL acceptance checks. No production, external provider delivery, or restore-drill execution occurred.
 
 The latest visible predeployment run on the source-audit revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The implementation base adds committed Help Center, tour, onboarding, and inventory-script changes that this run did not test. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The adopted work sequence is in [the v2.1 implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md), with evidence tracked in [acceptance_tracker.csv](self-service/acceptance_tracker.csv).
 
@@ -30,7 +30,8 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - Candidate implementation commit `922c481` was checked with `pnpm --filter @kka/api test:access`: **126 passed, 0 failed, 0 skipped**. API and web typechecks passed. `pnpm build` passed across the monorepo; Vite emitted large-chunk warnings for the web app and PDF worker.
 - Court outcome propagation uses one server transaction for the outcome, requested next court event, explicitly supplied court-directed official deadline and immutable revision, locked deadline calendar event, optional preparation task, matter activity/next action, and audit event. Duplicate submissions return canonical saved records and do not create duplicates.
 - Calendar queue insertion occurs after commit with stable `court-outcome-{eventId}` job ID. A queue outage is returned as `RETRY_REQUIRED` without implying the legal write failed. Replays retry only a still-PENDING event. Calendar shows a retry action; Court Operations directs staff to Calendar on queue failure; Mobile Quick Actions selects an existing unrecorded court event. These controls require `calendar.manage`.
-- `pnpm --filter @kka/api test:court-outcome-db` discovered the opt-in acceptance test but skipped it because the gate was unset. Docker Engine is unavailable. Authenticated browser/reload/second-session acceptance and full candidate CI were not run. CT-01 remains SOURCE-WIRED.
+- `pnpm prisma:migrate:deploy` applied all 23 migrations to a fresh disposable PostgreSQL 18 database. `test:communications-db`, `test:intake-db`, `test:matter-stage-db`, `test:tasks-db`, and `test:court-outcome-db` each passed **1/1, 0 failed, 0 skipped**. The first court-outcome and matter-stage runs exposed teardown foreign-key ordering; test-only cleanup was corrected in `67a33bf` and both scenarios passed on rerun.
+- The disposable database was stopped and removed after those runs. Authenticated browser/reload/second-session acceptance and full candidate CI were not run. CT-01, T-03, T-04 and T-05 remain SOURCE-WIRED pending browser and CI evidence.
 - External calendar provider delivery is not implemented. The worker records `NOT_CONFIGURED` or `ADAPTER_NOT_IMPLEMENTED`; Calendar now displays these states and does not equate a queued job with provider completion. Provider integration remains a separate pending capability.
 
 ## Historical verification ledger — 2026-09-13
