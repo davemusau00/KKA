@@ -145,6 +145,8 @@ test("court outcome atomically persists linked records, enforces matter access, 
   } finally {
     if (firmId) {
       await prisma.auditEvent.deleteMany({ where: { firmId } });
+      await prisma.task.deleteMany({ where: { matter: { firmId } } });
+      await prisma.calendarEvent.deleteMany({ where: { firmId } });
       await prisma.firm.delete({ where: { id: firmId } });
     }
     await prisma.$disconnect();

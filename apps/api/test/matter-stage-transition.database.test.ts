@@ -126,6 +126,7 @@ test("matter stage transition enforces database gates and persists an acknowledg
     if (fixtureFirmIds.length) {
       await prisma.auditEvent.deleteMany({ where: { firmId: { in: fixtureFirmIds } } });
       await prisma.numberSequence.deleteMany({ where: { firmId: { in: fixtureFirmIds } } });
+      await prisma.task.deleteMany({ where: { matter: { firmId: { in: fixtureFirmIds } } } });
       await prisma.firm.deleteMany({ where: { id: { in: fixtureFirmIds } } });
     }
     await prisma.$disconnect();
