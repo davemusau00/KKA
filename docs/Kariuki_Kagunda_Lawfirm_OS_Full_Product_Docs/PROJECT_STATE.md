@@ -2,10 +2,10 @@
 
 > Current cross-domain status is maintained in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). This file records dated verification evidence and remains the evidence ledger.
 
-**Current review:** 2026-12-03<br>
+**Current review:** 2026-12-05<br>
 **Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
 **Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
-**Review type:** Source and public CI-history review. No local test suite was run on the implementation base; no production, provider, or restore-drill execution occurred.
+**Review type:** Source and public CI-history review plus local candidate access/typecheck/build checks. No production, external provider delivery, or restore-drill execution occurred.
 
 The latest visible predeployment run on the source-audit revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The implementation base adds committed Help Center, tour, onboarding, and inventory-script changes that this run did not test. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The adopted work sequence is in [the v2.1 implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md), with evidence tracked in [acceptance_tracker.csv](self-service/acceptance_tracker.csv).
 
@@ -24,6 +24,14 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - Task creation/update/status/dependency calls now send complete typed DTOs and hydrate canonical responses. Temporary task IDs and early success returns were removed. Server enforcement covers active same-firm assignees, matter visibility, incomplete prerequisite checks before starting/completing, cycle rejection, and dedicated permission plus written reason for a dependency override.
 - Added `tasks-lifecycle.database.test.ts` and a CI PostgreSQL gate for create/update/dependency/status/override persistence. The local DB test was skipped because the gate and Docker database are unavailable; it is not a pass. Authenticated browser/reload/second-session acceptance remains pending.
 - Latest candidate evidence: `pnpm --filter @kka/api test:access` **124 passed, 0 failed, 0 skipped**; API and web typechecks pass; full `pnpm build` passes with Vite large-chunk warnings for the web app and PDF worker. Four PostgreSQL-backed acceptance suites (communications, intake conversion, matter-stage transition and task lifecycle) are wired into CI, but local invocations were skipped because acceptance gates were disabled and Docker Engine was unavailable. Do not treat those as passing database evidence. New-client shortcuts that bypass intake were removed; authenticated browser persistence/reload/second-session checks and full candidate CI remain open.
+
+## Implementation evidence - 2026-12-05
+
+- Candidate implementation commit `922c481` was checked with `pnpm --filter @kka/api test:access`: **126 passed, 0 failed, 0 skipped**. API and web typechecks passed. `pnpm build` passed across the monorepo; Vite emitted large-chunk warnings for the web app and PDF worker.
+- Court outcome propagation uses one server transaction for the outcome, requested next court event, explicitly supplied court-directed official deadline and immutable revision, locked deadline calendar event, optional preparation task, matter activity/next action, and audit event. Duplicate submissions return canonical saved records and do not create duplicates.
+- Calendar queue insertion occurs after commit with stable `court-outcome-{eventId}` job ID. A queue outage is returned as `RETRY_REQUIRED` without implying the legal write failed. Replays retry only a still-PENDING event. Calendar shows a retry action; Court Operations directs staff to Calendar on queue failure; Mobile Quick Actions selects an existing unrecorded court event. These controls require `calendar.manage`.
+- `pnpm --filter @kka/api test:court-outcome-db` discovered the opt-in acceptance test but skipped it because the gate was unset. Docker Engine is unavailable. Authenticated browser/reload/second-session acceptance and full candidate CI were not run. CT-01 remains SOURCE-WIRED.
+- External calendar provider delivery is not implemented. The worker records `NOT_CONFIGURED` or `ADAPTER_NOT_IMPLEMENTED`; Calendar now displays these states and does not equate a queued job with provider completion. Provider integration remains a separate pending capability.
 
 ## Historical verification ledger — 2026-09-13
 
