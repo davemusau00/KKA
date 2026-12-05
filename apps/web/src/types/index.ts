@@ -405,7 +405,7 @@ export interface CalendarEvent {
   courtOutcome?: string;
   nextCourtDate?: string;
   externalGoogleEventId?: string;
-  syncState?: 'synced' | 'pending' | 'failed';
+  syncState?: 'synced' | 'pending' | 'failed' | 'not_configured' | 'adapter_not_implemented';
   editPolicy?: CalendarEditPolicy;
   requiredDocumentTypeIds?: string[];
   revisions?: CalendarEventRevision[];

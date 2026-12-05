@@ -150,6 +150,8 @@ export const CourtOperationsWorkspace: React.FC = () => {
   const [outcomeNotes, setOutcomeNotes] = useState('');
   const [nextDate, setNextDate] = useState('');
   const [outcomeError, setOutcomeError] = useState<string | null>(null);
+  const [outcomeNotice, setOutcomeNotice] = useState<string | null>(null);
+  const [calendarSyncPending, setCalendarSyncPending] = useState(false);
   const [savingOutcome, setSavingOutcome] = useState(false);
   const canRecordCourtOutcome = hasUserPermission('calendar.manage');
 
@@ -223,8 +225,9 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
   const handleRecordOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEvent) return;
+    if (!selectedEvent || !canRecordCourtOutcome) return;
     setOutcomeError(null);
+    setOutcomeNotice(null);
     setSavingOutcome(true);
     try {
       const result = await recordCourtOutcome(selectedEvent.id, outcomeStatus, outcomeNotes, nextDate || undefined);
@@ -232,6 +235,15 @@ export const CourtOperationsWorkspace: React.FC = () => {
         setOutcomeError(result.error || 'The court outcome was not saved.');
         return;
       }
+      const syncPending = result.calendarSyncStatus === 'RETRY_REQUIRED';
+      setCalendarSyncPending(syncPending);
+      setOutcomeNotice(syncPending
+        ? 'The court outcome is saved, but calendar synchronization could not be queued. Open Calendar and retry sync on the saved court event.'
+        : result.calendarSyncStatus === 'QUEUED'
+          ? 'The court outcome and linked records are saved. Calendar synchronization is queued for processing.'
+          : result.replayed
+            ? 'The existing court outcome and linked records were retrieved.'
+            : 'The court outcome and linked records are saved.');
       handleCloseEvent();
       setOutcomeNotes('');
       setNextDate('');
@@ -373,6 +385,18 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
       {/* Main Workspace Body */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {outcomeNotice && (
+          <div role="status" className={`max-w-7xl mx-auto mb-4 rounded-xl border p-3 text-xs ${calendarSyncPending ? 'border-amber-700 bg-amber-950/30 text-amber-200' : 'border-emerald-800 bg-emerald-950/30 text-emerald-200'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>{outcomeNotice}</span>
+              {calendarSyncPending && (
+                <button type="button" onClick={() => setActiveWorkspace('calendar')} className="rounded-lg border border-amber-600 px-3 py-1.5 font-semibold text-amber-100 hover:bg-amber-900/50">
+                  Open Calendar
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ─── TAB 1: COURT DIARY ─── */}
         {view === 'diary' && (

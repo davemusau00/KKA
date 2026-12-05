@@ -42,6 +42,16 @@ import { CalendarEvent, CalendarEditPolicy, CourtEventStatus } from '../../types
 
 type CalendarViewMode = 'agenda' | '3day' | 'day' | 'week' | 'month';
 
+const calendarSyncNotice = (syncState?: CalendarEvent['syncState']) => {
+  switch (syncState) {
+    case 'pending': return 'Calendar synchronization is pending. Retry it from this saved court event.';
+    case 'failed': return 'Calendar synchronization failed. The FirmOS court record remains saved.';
+    case 'not_configured': return 'External calendar synchronization is not configured. The FirmOS court record remains saved.';
+    case 'adapter_not_implemented': return 'External calendar synchronization is unavailable because the provider adapter is not implemented. The FirmOS court record remains saved.';
+    default: return null;
+  }
+};
+
 export const CalendarWorkspace: React.FC = () => {
   const {
     calendarEvents,
@@ -56,7 +66,9 @@ export const CalendarWorkspace: React.FC = () => {
     linkDocumentToCalendarEvent,
     setSelectedMatterId,
     setActiveWorkspace,
+    hasUserPermission,
   } = useApp();
+  const canRecordCourtOutcome = hasUserPermission('calendar.manage');
 
   // Responsive mobile detection
   const [isMobile, setIsMobile] = useState<boolean>(() => {
@@ -113,6 +125,9 @@ export const CalendarWorkspace: React.FC = () => {
   const [filingTitleInput, setFilingTitleInput] = useState('');
   const [generatePrepTask, setGeneratePrepTask] = useState(true);
   const [outcomeError, setOutcomeError] = useState<string | null>(null);
+  const [outcomeSaving, setOutcomeSaving] = useState(false);
+  const [outcomeNotice, setOutcomeNotice] = useState<string | null>(null);
+  const [retryOutcomeSyncEventId, setRetryOutcomeSyncEventId] = useState<string | null>(null);
 
   // Reschedule Form State
   const [rescheduleDate, setRescheduleDate] = useState('');
@@ -222,36 +237,49 @@ export const CalendarWorkspace: React.FC = () => {
   // Save Outcome with Workflow Automation
   const handleSaveOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedEventForOutcome) return;
+    if (!selectedEventForOutcome || !canRecordCourtOutcome || outcomeSaving) return;
     setOutcomeError(null);
+    setOutcomeNotice(null);
+    setOutcomeSaving(true);
+    try {
+      const result = await recordCourtOutcome(
+        selectedEventForOutcome.id,
+        courtStatusChoice,
+        courtOutcomeText,
+        nextCourtDateInput || undefined,
+        directionsIssued && filingDeadlineInput
+          ? {
+              filingDeadlineDate: filingDeadlineInput,
+              filingTitle: filingTitleInput || `Court Directions Filing for ${selectedEventForOutcome.title}`,
+              draftingTaskTitle: generatePrepTask
+                ? `Draft Pleadings / Submissions (${selectedEventForOutcome.title})`
+                : undefined,
+            }
+          : undefined
+      );
 
-    const result = await recordCourtOutcome(
-      selectedEventForOutcome.id,
-      courtStatusChoice,
-      courtOutcomeText,
-      nextCourtDateInput || undefined,
-      directionsIssued && filingDeadlineInput
-        ? {
-            filingDeadlineDate: filingDeadlineInput,
-            filingTitle: filingTitleInput || `Court Directions Filing for ${selectedEventForOutcome.title}`,
-            draftingTaskTitle: generatePrepTask
-              ? `Draft Pleadings / Submissions (${selectedEventForOutcome.title})`
-              : undefined,
-          }
-        : undefined
-    );
+      if (!result.success) {
+        setOutcomeError(result.error || 'The court outcome could not be saved.');
+        return;
+      }
 
-    if (!result.success) {
-      setOutcomeError(result.error || 'The court outcome could not be saved.');
-      return;
+      setOutcomeNotice(result.calendarSyncStatus === 'RETRY_REQUIRED'
+        ? 'The court outcome and linked records are saved. Calendar synchronization is still pending; use Retry sync on the saved court event.'
+        : result.calendarSyncStatus === 'QUEUED'
+          ? 'The court outcome and linked records are saved. Calendar synchronization is queued for processing.'
+          : 'The court outcome and linked records are saved.');
+      setRetryOutcomeSyncEventId(result.calendarSyncStatus === 'RETRY_REQUIRED' ? selectedEventForOutcome.id : null);
+      setSelectedEventForOutcome(null);
+      setCourtOutcomeText('');
+      setNextCourtDateInput('');
+      setDirectionsIssued(false);
+      setFilingDeadlineInput('');
+      setFilingTitleInput('');
+    } catch (error) {
+      setOutcomeError(error instanceof Error ? error.message : 'The court outcome could not be saved.');
+    } finally {
+      setOutcomeSaving(false);
     }
-
-    setSelectedEventForOutcome(null);
-    setCourtOutcomeText('');
-    setNextCourtDateInput('');
-    setDirectionsIssued(false);
-    setFilingDeadlineInput('');
-    setFilingTitleInput('');
   };
 
   // Save Reschedule
@@ -279,6 +307,46 @@ export const CalendarWorkspace: React.FC = () => {
     setSelectedEventForReschedule(null);
     setRescheduleReason('');
     setRescheduleError(null);
+  };
+
+  const canOpenOutcomeFor = (event: CalendarEvent) =>
+    canRecordCourtOutcome && event.eventType === 'court' && !event.courtOutcome && event.courtStatus !== 'cancelled';
+
+  const openOutcomeFor = (event: CalendarEvent) => {
+    if (!canOpenOutcomeFor(event)) return;
+    setOutcomeError(null);
+    setOutcomeNotice(null);
+    setSelectedEventForOutcome(event);
+    setCourtOutcomeText('');
+  };
+
+  const retrySavedCourtOutcomeSync = async (savedEvent: CalendarEvent) => {
+    if (!savedEvent?.courtOutcome || !canRecordCourtOutcome || outcomeSaving) return;
+    setOutcomeError(null);
+    setRetryOutcomeSyncEventId(savedEvent.id);
+    setOutcomeSaving(true);
+    try {
+      const status = savedEvent.courtStatus === 'adjourned' || savedEvent.courtStatus === 'completed'
+        ? savedEvent.courtStatus
+        : 'attended';
+      const result = await recordCourtOutcome(savedEvent.id, status, savedEvent.courtOutcome);
+      if (!result.success) {
+        setOutcomeError(result.error || 'Calendar synchronization remains pending.');
+        return;
+      }
+      if (result.calendarSyncStatus === 'RETRY_REQUIRED') {
+        setOutcomeNotice('The court outcome remains saved. Calendar synchronization could not be queued; retry again later.');
+        return;
+      }
+      setRetryOutcomeSyncEventId(null);
+      setOutcomeNotice(result.calendarSyncStatus === 'QUEUED'
+        ? 'The saved court outcome was not duplicated. Calendar synchronization is queued for processing.'
+        : 'The saved court outcome was not duplicated. No calendar synchronization is pending.');
+    } catch (error) {
+      setOutcomeError(error instanceof Error ? error.message : 'Calendar synchronization remains pending.');
+    } finally {
+      setOutcomeSaving(false);
+    }
   };
 
   // Link Document handler
@@ -398,6 +466,25 @@ export const CalendarWorkspace: React.FC = () => {
 
   return (
     <div className="p-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full text-xs transition-colors">
+      {outcomeNotice && (
+        <div role="status" aria-live="polite" className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+          {outcomeNotice}
+          {retryOutcomeSyncEventId && canRecordCourtOutcome && (
+            <button
+              type="button"
+              onClick={() => {
+                const event = calendarEvents.find((item) => item.id === retryOutcomeSyncEventId);
+                if (event) void retrySavedCourtOutcomeSync(event);
+              }}
+              disabled={outcomeSaving}
+              className="rounded border border-emerald-700 px-2.5 py-1.5 font-semibold disabled:opacity-60"
+            >
+              {outcomeSaving ? 'Retrying…' : 'Retry calendar sync'}
+            </button>
+          )}
+          {outcomeError && <span role="alert" className="text-rose-700 dark:text-rose-300">{outcomeError}</span>}
+        </div>
+      )}
       {/* ─── 1. TOP HEADER & TEMPORAL COMMAND CENTRE ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
         <div>
@@ -775,12 +862,21 @@ export const CalendarWorkspace: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {isCourt && (
+                        {canRecordCourtOutcome && evt.eventType === 'court' && evt.courtOutcome && evt.syncState === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void retrySavedCourtOutcomeSync(evt); }}
+                            disabled={outcomeSaving}
+                            className="rounded-lg border border-amber-500 px-2.5 py-1.5 text-xs font-semibold text-amber-800 disabled:opacity-60 dark:text-amber-300"
+                          >
+                            {outcomeSaving && retryOutcomeSyncEventId === evt.id ? 'Retrying…' : 'Retry sync'}
+                          </button>
+                        )}
+                        {isCourt && canOpenOutcomeFor(evt) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedEventForOutcome(evt);
-                              setCourtOutcomeText(evt.courtOutcome || '');
+                              openOutcomeFor(evt);
                             }}
                             className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1"
                           >
@@ -971,12 +1067,21 @@ export const CalendarWorkspace: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      {evt.eventType === 'court' && (
+                      {canRecordCourtOutcome && evt.eventType === 'court' && evt.courtOutcome && evt.syncState === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); void retrySavedCourtOutcomeSync(evt); }}
+                          disabled={outcomeSaving}
+                          className="rounded-lg border border-amber-500 px-2.5 py-1.5 text-xs font-semibold text-amber-800 disabled:opacity-60 dark:text-amber-300"
+                        >
+                          {outcomeSaving && retryOutcomeSyncEventId === evt.id ? 'Retrying…' : 'Retry sync'}
+                        </button>
+                      )}
+                      {canOpenOutcomeFor(evt) && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedEventForOutcome(evt);
-                            setCourtOutcomeText(evt.courtOutcome || '');
+                            openOutcomeFor(evt);
                           }}
                           className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold"
                         >
@@ -1168,12 +1273,21 @@ export const CalendarWorkspace: React.FC = () => {
                       </div>
 
                       <div className="flex items-center gap-2 self-end sm:self-center">
-                        {evt.eventType === 'court' && (
+                        {canRecordCourtOutcome && evt.eventType === 'court' && evt.courtOutcome && evt.syncState === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); void retrySavedCourtOutcomeSync(evt); }}
+                            disabled={outcomeSaving}
+                            className="rounded-lg border border-amber-500 px-2.5 py-1 text-xs font-semibold text-amber-800 disabled:opacity-60 dark:text-amber-300"
+                          >
+                            {outcomeSaving && retryOutcomeSyncEventId === evt.id ? 'Retrying…' : 'Retry sync'}
+                          </button>
+                        )}
+                        {canOpenOutcomeFor(evt) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedEventForOutcome(evt);
-                              setCourtOutcomeText(evt.courtOutcome || '');
+                              openOutcomeFor(evt);
                             }}
                             className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold"
                           >
@@ -1484,6 +1598,12 @@ export const CalendarWorkspace: React.FC = () => {
               </div>
             )}
 
+            {selectedEventForDetail.courtOutcome && calendarSyncNotice(selectedEventForDetail.syncState) && (
+              <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                {calendarSyncNotice(selectedEventForDetail.syncState)}
+              </p>
+            )}
+
             {/* Reschedule / Audit History */}
             {selectedEventForDetail.revisions && selectedEventForDetail.revisions.length > 0 && (
               <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
@@ -1512,12 +1632,19 @@ export const CalendarWorkspace: React.FC = () => {
 
             {/* Action Buttons Footer */}
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2.5 flex-wrap">
-              {selectedEventForDetail.eventType === 'court' && (
+              {canRecordCourtOutcome && selectedEventForDetail.eventType === 'court' && selectedEventForDetail.courtOutcome && selectedEventForDetail.syncState === 'pending' && (
                 <button
-                  onClick={() => {
-                    setSelectedEventForOutcome(selectedEventForDetail);
-                    setCourtOutcomeText(selectedEventForDetail.courtOutcome || '');
-                  }}
+                  type="button"
+                  onClick={() => void retrySavedCourtOutcomeSync(selectedEventForDetail)}
+                  disabled={outcomeSaving}
+                  className="flex-1 rounded-xl border border-amber-500 px-4 py-2.5 text-xs font-semibold text-amber-800 disabled:opacity-60 dark:text-amber-300"
+                >
+                  {outcomeSaving && retryOutcomeSyncEventId === selectedEventForDetail.id ? 'Retrying calendar sync…' : 'Retry calendar sync'}
+                </button>
+              )}
+              {canOpenOutcomeFor(selectedEventForDetail) && (
+                <button
+                  onClick={() => openOutcomeFor(selectedEventForDetail)}
                   className="flex-1 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shadow-md transition flex items-center justify-center gap-1.5"
                 >
                   <Gavel className="w-4 h-4" />
@@ -1635,11 +1762,14 @@ export const CalendarWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedEventForOutcome(null)}
+                disabled={outcomeSaving}
                 className="text-slate-400 hover:text-slate-200"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {!canRecordCourtOutcome && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">Your account no longer has permission to record court outcomes.</p>}
 
             <div>
               <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
@@ -1647,7 +1777,7 @@ export const CalendarWorkspace: React.FC = () => {
               </label>
               <select
                 value={courtStatusChoice}
-                onChange={(e) => setCourtStatusChoice(e.target.value as any)}
+                onChange={(e) => setCourtStatusChoice(e.target.value as typeof courtStatusChoice)}
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-200 text-xs outline-none"
               >
                 <option value="attended">Attended &bull; Proceedings / Hearing Held</option>
@@ -1746,15 +1876,17 @@ export const CalendarWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedEventForOutcome(null)}
+                disabled={outcomeSaving}
                 className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-medium"
               >
                 Cancel
               </button>
               <button
                 type="submit"
+                disabled={outcomeSaving || !canRecordCourtOutcome}
                 className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs shadow-md transition"
               >
-                Save &amp; Propagate Workflow
+                {outcomeSaving ? 'Saving…' : 'Save & Propagate Workflow'}
               </button>
             </div>
           </form>

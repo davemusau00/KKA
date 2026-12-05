@@ -35,6 +35,23 @@ export class CalendarService {
     if (!(await this.access.canViewMatter(user, matterId))) throw new NotFoundException("Calendar event not found");
   }
 
+  private async queueCourtOutcomeCalendarSync(eventId: string): Promise<"QUEUED" | "RETRY_REQUIRED"> {
+    try {
+      await this.queues.add(
+        QUEUES.calendar,
+        "calendar.sync",
+        { eventId, action: "update" },
+        { jobId: `court-outcome-${eventId}` }
+      );
+      return "QUEUED";
+    } catch {
+      // The court record and its linked records are already committed. Report
+      // the separate sync state so the caller does not mistake a queue outage
+      // for a failed legal record mutation.
+      return "RETRY_REQUIRED";
+    }
+  }
+
   async list(firmId: string, from?: Date, to?: Date, userId?: string, matterId?: string, actor?: RequestUser) {
     const events = await this.prisma.client.calendarEvent.findMany({
       where: {
@@ -248,7 +265,10 @@ export class CalendarService {
       if (outcome.deadlineEventId && !deadlineEvent) throw new BadRequestException("Recorded court outcome is missing its deadline calendar event");
       if (outcome.taskId && !task) throw new BadRequestException("Recorded court outcome is missing its preparation task");
 
-      return { outcome, event: savedEvent, nextEvent, deadline, deadlineEvent, task, replayed: true };
+      const calendarSyncStatus = savedEvent.syncState === "PENDING"
+        ? await this.queueCourtOutcomeCalendarSync(eventId)
+        : "NOT_PENDING";
+      return { outcome, event: savedEvent, nextEvent, deadline, deadlineEvent, task, replayed: true, calendarSyncStatus };
     };
     if (prior) return replayRecordedOutcome(prior);
 
@@ -404,8 +424,8 @@ export class CalendarService {
         }, tx);
         return { outcome, event: updated, nextEvent, deadline, deadlineEvent, task, replayed: false };
       });
-      await this.queues.add(QUEUES.calendar, "calendar.sync", { eventId, action: "update" });
-      return result;
+      const calendarSyncStatus = await this.queueCourtOutcomeCalendarSync(eventId);
+      return { ...result, calendarSyncStatus };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const canonical = await this.prisma.client.courtOutcomeRecord.findUnique({ where: { eventId } });

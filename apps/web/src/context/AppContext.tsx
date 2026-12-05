@@ -389,7 +389,7 @@ interface AppContextType {
       requiredDocumentTypeIds?: string[];
       draftingTaskTitle?: string;
     }
-  ) => Promise<{ success: boolean; error?: string; replayed?: boolean }>;
+  ) => Promise<{ success: boolean; error?: string; replayed?: boolean; calendarSyncStatus?: 'QUEUED' | 'RETRY_REQUIRED' | 'NOT_PENDING' }>;
   rescheduleCalendarEvent: (
     eventId: string,
     newStartAt: string,
@@ -1935,7 +1935,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         requiredDocumentTypeIds?: string[];
         draftingTaskTitle?: string;
       }
-    ): Promise<{ success: boolean; error?: string; replayed?: boolean }> => {
+    ): Promise<{ success: boolean; error?: string; replayed?: boolean; calendarSyncStatus?: 'QUEUED' | 'RETRY_REQUIRED' | 'NOT_PENDING' }> => {
       const event = calendarEvents.find((e) => e.id === eventId);
       if (!event) return { success: false, error: 'Court event not found' };
 
@@ -1972,7 +1972,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const savedTask = mapTaskFromApi(response.task);
             setTasks((prev) => [savedTask, ...prev.filter((current) => current.id !== savedTask.id)]);
           }
-          return { success: true, replayed: response.replayed === true };
+          return {
+            success: true,
+            replayed: response.replayed === true,
+            calendarSyncStatus: response.calendarSyncStatus,
+          };
         }).catch((error) => ({ success: false, error: error instanceof Error ? error.message : 'The server rejected the court outcome.' }));
       }
 

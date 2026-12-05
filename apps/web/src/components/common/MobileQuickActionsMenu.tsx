@@ -31,7 +31,9 @@ export const MobileQuickActionsMenu: React.FC = () => {
     uploadDocumentVersion,
     documents,
     notify,
+    hasUserPermission,
   } = useApp();
+  const canRecordCourtOutcome = hasUserPermission('calendar.manage');
 
   const [isOpen, setIsOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<
@@ -49,6 +51,9 @@ export const MobileQuickActionsMenu: React.FC = () => {
   const [courtStatus, setCourtStatus] = useState<'attended' | 'adjourned' | 'completed'>('attended');
   const [courtOutcomeNotes, setCourtOutcomeNotes] = useState('');
   const [nextHearingDate, setNextHearingDate] = useState('');
+  const pendingCourtEvents = calendarEvents.filter((event) =>
+    event.matterId === selectedMatterId && event.eventType === 'court' && !event.courtOutcome && event.courtStatus !== 'cancelled'
+  );
 
   // 2. Case Note
   const [noteTitle, setNoteTitle] = useState('');
@@ -86,7 +91,7 @@ export const MobileQuickActionsMenu: React.FC = () => {
 
   const handleSaveCourtOutcome = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMatterId) return;
+    if (!selectedMatterId || !canRecordCourtOutcome) return;
     setCourtOutcomeError(null);
     if (!courtEventId) {
       setCourtOutcomeError('Select a scheduled court event before recording its outcome.');
@@ -104,7 +109,9 @@ export const MobileQuickActionsMenu: React.FC = () => {
         setCourtOutcomeError(result.error || 'The court outcome was not saved.');
         return;
       }
-      showSuccess(result.replayed ? 'Existing saved court outcome retrieved.' : 'Court outcome saved.');
+      showSuccess(result.calendarSyncStatus === 'RETRY_REQUIRED'
+        ? 'Court outcome saved. Calendar sync is pending; retry it from the saved court event in Calendar.'
+        : result.replayed ? 'Existing saved court outcome retrieved.' : 'Court outcome saved.');
     } catch (error) {
       setCourtOutcomeError(error instanceof Error ? error.message : 'The court outcome was not saved.');
     } finally {
@@ -210,15 +217,17 @@ export const MobileQuickActionsMenu: React.FC = () => {
       <div className="fixed bottom-16 right-4 z-40 md:hidden flex flex-col items-end gap-2">
         {isOpen && (
           <div className="flex flex-col items-end gap-2 mb-2 animate-in fade-in slide-in-from-bottom-4 duration-200">
-            <button
+            {canRecordCourtOutcome && <button
               onClick={() => {
+                setCourtOutcomeError(null);
+                setCourtEventId(pendingCourtEvents[0]?.id || '');
                 setActiveModal('court_outcome');
               }}
               className="flex items-center gap-2 bg-slate-900 border border-amber-600/80 text-amber-300 text-xs font-semibold px-3 py-2 rounded-xl shadow-xl hover:bg-slate-800"
             >
               <span>Court Outcome</span>
               <Gavel className="w-4 h-4 text-amber-400" />
-            </button>
+            </button>}
             <button
               onClick={() => {
                 setActiveModal('case_note');
@@ -322,7 +331,11 @@ export const MobileQuickActionsMenu: React.FC = () => {
                     <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Select Matter</label>
                     <select
                       value={selectedMatterId}
-                      onChange={(e) => setSelectedMatterId(e.target.value)}
+                      onChange={(e) => {
+                        const matterId = e.target.value;
+                        setSelectedMatterId(matterId);
+                        setCourtEventId(calendarEvents.find((event) => event.matterId === matterId && event.eventType === 'court' && !event.courtOutcome && event.courtStatus !== 'cancelled')?.id || '');
+                      }}
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none font-mono focus:border-amber-500"
                     >
                       {matterOptions}
@@ -334,17 +347,33 @@ export const MobileQuickActionsMenu: React.FC = () => {
                     <form onSubmit={handleSaveCourtOutcome} className="space-y-3">
                       {courtOutcomeError && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{courtOutcomeError}</p>}
                       <div>
-                        <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Hearing / Event Type</label>
+                        <label htmlFor="mobile-court-event" className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Scheduled court event</label>
                         <select
+                          id="mobile-court-event"
+                          value={courtEventId}
+                          onChange={(e) => setCourtEventId(e.target.value)}
+                          className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none focus:border-amber-500"
+                        >
+                          <option value="">Select a court event</option>
+                          {pendingCourtEvents.map((event) => <option key={event.id} value={event.id}>{new Date(event.startAt).toLocaleString()} — {event.title}</option>)}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="mobile-court-status" className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Appearance outcome</label>
+                        <select
+                          id="mobile-court-status"
                           value={courtStatus}
                           onChange={(e) => setCourtStatus(e.target.value as typeof courtStatus)}
                           className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none focus:border-amber-500"
                         >
-                          <option value="attended">Appearance Attended</option>
+                          <option value="attended">Attended</option>
                           <option value="adjourned">Adjourned</option>
                           <option value="completed">Concluded</option>
                         </select>
                       </div>
+
+                      {pendingCourtEvents.length === 0 && <p role="status" className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">No unrecorded court event is available for this matter. Add one to the court diary first.</p>}
 
                       <div>
                         <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Court Orders / Attendance Notes</label>
@@ -370,7 +399,7 @@ export const MobileQuickActionsMenu: React.FC = () => {
 
                       <button
                         type="submit"
-                        disabled={savingCourtOutcome}
+                        disabled={savingCourtOutcome || !courtEventId || !courtOutcomeNotes.trim()}
                         className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold shadow-sm transition"
                       >
                         {savingCourtOutcome ? 'Saving…' : 'Save Court Outcome'}

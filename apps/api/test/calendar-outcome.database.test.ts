@@ -66,11 +66,15 @@ test("court outcome atomically persists linked records, enforces matter access, 
     } });
 
     let queuedUpdates = 0;
+    const queueJobIds: string[] = [];
     const prismaService = { client: prisma } as unknown as PrismaService;
     const service = new CalendarService(
       prismaService,
       new AuditService(prismaService),
-      { add: async () => { queuedUpdates += 1; } } as any,
+      { add: async (_queue: string, _name: string, _data: unknown, options: { jobId?: string }) => {
+        queuedUpdates += 1;
+        queueJobIds.push(options.jobId || "");
+      } } as any,
       new RecordAccessService(prismaService),
     );
     const nextDate = new Date(Date.now() + 14 * 86_400_000);
@@ -130,7 +134,8 @@ test("court outcome atomically persists linked records, enforces matter access, 
     assert.equal(await prisma.deadline.count({ where: { matterId: matter.id, sourceEventId: courtEvent.id } }), 1);
     assert.equal(await prisma.task.count({ where: { matterId: matter.id, calendarEventId: persistedDeadlineEvent.id } }), 1);
     assert.equal(await prisma.auditEvent.count({ where: { firmId, entityId: courtEvent.id, action: "court.outcome_recorded" } }), 1);
-    assert.equal(queuedUpdates, 1, "a replay does not repeat post-commit queue work");
+    assert.equal(queuedUpdates, 2, "a replay retries pending sync with the same idempotent queue job id");
+    assert.deepEqual(queueJobIds, [`court-outcome-${courtEvent.id}`, `court-outcome-${courtEvent.id}`]);
 
     await assert.rejects(
       () => service.completeFromCourtOutcome(firmId!, unauthorized.id, courtEvent.id, input),

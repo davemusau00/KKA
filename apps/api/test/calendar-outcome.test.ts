@@ -89,6 +89,67 @@ test("court outcome retry returns the saved linked records without creating dupl
   assert.equal(transactions, 0);
 });
 
+test("court outcome replay retries pending calendar sync with one stable queue job id", async () => {
+  const canonical = { id: "outcome-1", eventId: "court-1", outcome: "Adjourned." };
+  const pendingEvent = {
+    ...courtEvent,
+    status: "ADJOURNED",
+    syncState: "PENDING",
+    outcomeRecord: canonical,
+    participants: [],
+    documents: [],
+  };
+  let queueFailure = true;
+  const jobIds: string[] = [];
+  const service = new CalendarService({
+    client: {
+      user: { findFirst: async () => ({ id: "actor-1", firmId: "firm-1", status: "ACTIVE", email: "actor@example.test", fullName: "Actor", homeBranchId: null, roles: [] }) },
+      calendarEvent: { findFirst: async ({ include }: any) => include ? pendingEvent : courtEvent },
+      courtOutcomeRecord: { findUnique: async () => canonical },
+    }
+  } as any, {} as any, {
+    add: async (_queue: string, _name: string, _data: unknown, options: { jobId?: string }) => {
+      jobIds.push(options.jobId || "");
+      if (queueFailure) throw new Error("Redis temporarily unavailable");
+    }
+  } as any, { canViewMatter: async () => true } as any);
+
+  const first = await service.completeFromCourtOutcome("firm-1", "actor-1", "court-1", { status: "ADJOURNED", outcome: "Retry." });
+  assert.equal(first.replayed, true);
+  assert.equal(first.calendarSyncStatus, "RETRY_REQUIRED");
+
+  queueFailure = false;
+  const retried = await service.completeFromCourtOutcome("firm-1", "actor-1", "court-1", { status: "ADJOURNED", outcome: "Retry." });
+  assert.equal(retried.replayed, true);
+  assert.equal(retried.calendarSyncStatus, "QUEUED");
+  assert.deepEqual(jobIds, ["court-outcome-court-1", "court-outcome-court-1"]);
+});
+
+test("court outcome stays saved when its post-commit calendar queue is unavailable", async () => {
+  const tx = {
+    calendarEvent: {
+      update: async () => ({ ...courtEvent, status: "ATTENDED", syncState: "PENDING" }),
+    },
+    matter: { update: async () => ({}) },
+    courtOutcomeRecord: { create: async ({ data }: any) => ({ id: "outcome-committed", ...data }) },
+  };
+  const service = new CalendarService({
+    client: {
+      user: { findFirst: async () => ({ id: "actor-1", firmId: "firm-1", status: "ACTIVE", email: "actor@example.test", fullName: "Actor", homeBranchId: null, roles: [] }) },
+      calendarEvent: { findFirst: async () => courtEvent },
+      courtOutcomeRecord: { findUnique: async () => null },
+      $transaction: async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
+    }
+  } as any, { record: async () => undefined } as any, {
+    add: async () => { throw new Error("Redis temporarily unavailable"); }
+  } as any, { canViewMatter: async () => true } as any);
+
+  const result = await service.completeFromCourtOutcome("firm-1", "actor-1", "court-1", { status: "ATTENDED", outcome: "The hearing proceeded." });
+  assert.equal(result.outcome.id, "outcome-committed");
+  assert.equal(result.replayed, false);
+  assert.equal(result.calendarSyncStatus, "RETRY_REQUIRED");
+});
+
 test("court outcome concurrent uniqueness race returns the canonical record after its transaction rolls back", async () => {
   const canonical = { id: "outcome-1", eventId: "court-1" };
   let reads = 0;
