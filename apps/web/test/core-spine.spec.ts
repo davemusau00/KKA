@@ -15,6 +15,17 @@ async function postJson(client: APIRequestContext, path: string, data: unknown) 
   });
 }
 
+async function patchJson(client: APIRequestContext, path: string, data: unknown) {
+  const csrfResponse = await client.get(`${apiBase}/auth/csrf`, { timeout: 15_000 });
+  expect(csrfResponse.ok()).toBeTruthy();
+  const { token } = await csrfResponse.json() as { token: string };
+  return client.patch(`${apiBase}${path}`, {
+    headers: { 'X-CSRF-Token': token },
+    data,
+    timeout: 15_000,
+  });
+}
+
 async function createApiSession(email: string, password: string) {
   const client = await request.newContext();
   const csrfResponse = await client.get(`${apiBase}/auth/csrf`, { timeout: 15_000 });
@@ -133,4 +144,113 @@ test('T-03 intake conversion is gated, partner-authorized, canonical, and visibl
 
   await page.goto(`${webBase}/matters/${matter.id}`);
   await expect(page.getByText(matter.internalReference, { exact: false })).toBeVisible();
+});
+
+test('T-05 tasks save canonically, notify assignees, enforce dependencies, and protect official deadlines', async ({ page }) => {
+  await signInSeedAdmin(page);
+  await page.goto(`${webBase}/tasks`);
+  await expect(page.getByRole('heading', { name: 'Tasks, Filings & Dependency Orders' })).toBeVisible();
+
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const prerequisiteTitle = `Synthetic T-05 prerequisite ${suffix}`;
+  const dependentTitle = `Synthetic T-05 dependent task ${suffix}`;
+  const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  const officialDate = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+  const createTaskThroughUi = async (title: string, dependsOnTitle?: string, statutoryDate?: string, assigneeId?: string) => {
+    await page.getByRole('button', { name: 'Create Task', exact: true }).first().click();
+    const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Create Action Task' }) });
+    await expect(form).toBeVisible();
+    await form.getByPlaceholder('e.g. Draft and file Notice of Appointment of Advocates').fill(title);
+    const matterId = await form.getByLabel('Associated Matter').inputValue();
+    if (assigneeId) await form.getByLabel('Assignee').selectOption(assigneeId);
+    await form.locator('input[type="date"]').nth(0).fill(tomorrow);
+    if (statutoryDate) await form.locator('input[type="date"]').nth(1).fill(statutoryDate);
+    if (dependsOnTitle) await form.getByLabel(dependsOnTitle).check();
+
+    const responsePromise = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/tasks'
+    );
+    await form.getByRole('button', { name: 'Create Task', exact: true }).click();
+    const response = await responsePromise;
+    expect(response.status(), await response.text()).toBe(201);
+    const saved = await response.json() as { id: string; matterId: string | null; dueAt: string; officialDeadlineAt: string | null };
+    expect(saved.matterId).toBe(matterId);
+    await expect(form).toHaveCount(0);
+    return saved;
+  };
+
+  const prerequisite = await createTaskThroughUi(prerequisiteTitle);
+  await page.getByRole('button', { name: 'Firm-Wide', exact: true }).click();
+  await expect(page.getByText(prerequisiteTitle, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tasks, Filings & Dependency Orders' })).toBeVisible();
+  await page.getByRole('button', { name: 'Firm-Wide', exact: true }).click();
+
+  const dependent = await createTaskThroughUi(dependentTitle, prerequisiteTitle, officialDate, 'doc-test-approver');
+  expect(dependent.officialDeadlineAt).toBeTruthy();
+
+  const taskListResponse = await page.request.get(`${apiBase}/tasks?matterId=${encodeURIComponent(dependent.matterId || '')}`);
+  expect(taskListResponse.ok()).toBeTruthy();
+  const taskList = await taskListResponse.json() as Array<{ id: string; title: string; status: string; dependencies?: Array<{ dependsOnId: string }>; officialDeadlineAt?: string | null }>;
+  const persistedDependent = taskList.find((task) => task.id === dependent.id);
+  expect(persistedDependent?.dependencies?.map((dependency) => dependency.dependsOnId)).toContain(prerequisite.id);
+  expect(persistedDependent?.officialDeadlineAt).toBeTruthy();
+
+  const partnerSession = await createApiSession(
+    'documents.approver@example.test',
+    process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!',
+  );
+  try {
+    const notificationsResponse = await partnerSession.get(`${apiBase}/notifications`, { timeout: 15_000 });
+    expect(notificationsResponse.ok()).toBeTruthy();
+    const notifications = await notificationsResponse.json() as Array<{ category: string; message: string }>;
+    expect(notifications.some((notification) => notification.category === 'ASSIGNMENT' && notification.message.includes(dependentTitle))).toBeTruthy();
+  } finally {
+    await partnerSession.dispose();
+  }
+
+  const changedDeadline = new Date(Date.now() + 20 * 86_400_000).toISOString();
+  const deadlineEdit = await patchJson(page.request, `/tasks/${dependent.id}`, { officialDeadlineAt: changedDeadline });
+  expect(deadlineEdit.status()).toBe(400);
+
+  const blockedResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/tasks/${dependent.id}/status`
+  );
+  await page.getByRole('combobox', { name: `Status for ${dependentTitle}` }).selectOption('in_progress');
+  const blockedResponse = await blockedResponsePromise;
+  expect(blockedResponse.status()).toBe(400);
+  await expect(page.getByRole('heading', { name: 'Task Dependency Protection Enforced' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Close' }).click();
+  const prerequisiteCompletePromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/tasks/${prerequisite.id}/status`
+  );
+  await page.getByRole('combobox', { name: `Status for ${prerequisiteTitle}` }).selectOption('completed');
+  expect((await prerequisiteCompletePromise).ok()).toBeTruthy();
+
+  const dependentStartPromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/tasks/${dependent.id}/status`
+  );
+  await page.getByRole('combobox', { name: `Status for ${dependentTitle}` }).selectOption('in_progress');
+  expect((await dependentStartPromise).ok()).toBeTruthy();
+
+  const secondSession = await createApiSession(
+    process.env.SEED_ADMIN_EMAIL || 'documents.admin@example.test',
+    process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!',
+  );
+  try {
+    const stored = await secondSession.get(`${apiBase}/tasks/${dependent.id}`, { timeout: 15_000 });
+    expect(stored.ok()).toBeTruthy();
+    const persisted = await stored.json() as { status: string; officialDeadlineAt: string | null; dependencies: Array<{ dependsOnId: string }> };
+    expect(persisted.status).toBe('IN_PROGRESS');
+    expect(persisted.officialDeadlineAt).toBe(dependent.officialDeadlineAt);
+    expect(persisted.dependencies.map((dependency) => dependency.dependsOnId)).toContain(prerequisite.id);
+  } finally {
+    await secondSession.dispose();
+  }
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Firm-Wide', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: `Status for ${dependentTitle}` })).toHaveValue('in_progress');
 });

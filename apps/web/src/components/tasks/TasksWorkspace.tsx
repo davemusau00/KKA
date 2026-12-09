@@ -593,6 +593,7 @@ export const TasksWorkspace: React.FC = () => {
 
                     <select
                       value={t.status}
+                      aria-label={`Status for ${t.title}`}
                       onChange={(e) => handleStatusChange(t, e.target.value as TaskStatus)}
                       className={`border rounded-lg px-2.5 py-1 outline-none text-[11px] font-medium shrink-0 ${
                         evalResult.isBlocked && t.status !== 'completed'
@@ -817,6 +818,7 @@ export const TasksWorkspace: React.FC = () => {
               <label className="block text-slate-700 dark:text-slate-300 mb-1 font-medium">Task Title</label>
               <input
                 type="text"
+                aria-label="Task Title"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -829,6 +831,7 @@ export const TasksWorkspace: React.FC = () => {
               <label className="block text-slate-700 dark:text-slate-300 mb-1 font-medium">Associated Matter</label>
               <select
                 value={matterId}
+                aria-label="Associated Matter"
                 onChange={(e) => {
                   setMatterId(e.target.value);
                   setSelectedDependencies([]);
@@ -848,6 +851,7 @@ export const TasksWorkspace: React.FC = () => {
                 <label className="block text-slate-300 mb-1">Assignee</label>
                 <select
                   value={assignedTo}
+                  aria-label="Assignee"
                   onChange={(e) => setAssignedTo(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none"
                 >
@@ -862,6 +866,7 @@ export const TasksWorkspace: React.FC = () => {
                 <label className="block text-slate-300 mb-1">Priority</label>
                 <select
                   value={priority}
+                  aria-label="Priority"
                   onChange={(e) => setPriority(e.target.value as TaskPriority)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none"
                 >
@@ -878,6 +883,7 @@ export const TasksWorkspace: React.FC = () => {
                 <label className="block text-slate-300 mb-1">Internal Target Due Date</label>
                 <input
                   type="date"
+                  aria-label="Internal Target Due Date"
                   required
                   value={dueAt}
                   onChange={(e) => setDueAt(e.target.value)}
@@ -888,6 +894,7 @@ export const TasksWorkspace: React.FC = () => {
                 <label className="block text-slate-300 mb-1">Statutory Deadline (Optional)</label>
                 <input
                   type="date"
+                  aria-label="Statutory Deadline"
                   value={officialDeadline}
                   onChange={(e) => setOfficialDeadline(e.target.value)}
                   className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-slate-100 outline-none"
