@@ -2,10 +2,10 @@
 
 > Current cross-domain status is maintained in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). This file records dated verification evidence and remains the evidence ledger.
 
-**Current review:** 2026-12-05<br>
+**Current review:** 2026-12-09<br>
 **Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
 **Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
-**Review type:** Source and public CI-history review plus local candidate access, typecheck, build and isolated PostgreSQL acceptance checks. No production, external provider delivery, or restore-drill execution occurred.
+**Review type:** Source and public CI-history review plus local candidate access, typecheck, build, isolated PostgreSQL/Redis/worker acceptance, and authenticated browser checks. No production, external provider delivery, or restore-drill execution occurred.
 
 The latest visible predeployment run on the source-audit revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The implementation base adds committed Help Center, tour, onboarding, and inventory-script changes that this run did not test. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The adopted work sequence is in [the v2.1 implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md), with evidence tracked in [acceptance_tracker.csv](self-service/acceptance_tracker.csv).
 
@@ -33,6 +33,15 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - `pnpm prisma:migrate:deploy` applied all 23 migrations to a fresh disposable PostgreSQL 18 database. `test:communications-db`, `test:intake-db`, `test:matter-stage-db`, `test:tasks-db`, and `test:court-outcome-db` each passed **1/1, 0 failed, 0 skipped**. The first court-outcome and matter-stage runs exposed teardown foreign-key ordering; test-only cleanup was corrected in `67a33bf` and both scenarios passed on rerun.
 - The disposable database was stopped and removed after those runs. Authenticated browser/reload/second-session acceptance and full candidate CI were not run. CT-01, T-03, T-04 and T-05 remain SOURCE-WIRED pending browser and CI evidence.
 - External calendar provider delivery is not implemented. The worker records `NOT_CONFIGURED` or `ADAPTER_NOT_IMPLEMENTED`; Calendar now displays these states and does not equate a queued job with provider completion. Provider integration remains a separate pending capability.
+
+## Implementation evidence - 2026-12-09
+
+- Commit `0b390f6` aligns `MeetingSeries.defaultAttendeeIds` with the default already present in the applied migration. No migration was needed. `pnpm prisma:validate` passed and `pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` returned **No difference detected** against the isolated PostgreSQL 18 database.
+- `pnpm --filter @kka/api test:documents` passed **13 tests, 0 failed, 0 skipped** with the local API, disposable PostgreSQL and Redis containers, and the actual worker image. Coverage includes private document assets, authorization, immutable versions, concurrency, structured generation, and DOCX/PDF output.
+- `pnpm --filter @kka/web test -- --config playwright.local.config.ts` passed **29 tests, 0 failed**. This includes the T-03 browser path, separate authenticated session and canonical replay; branding/document workflows; template publication and queued generation; leave retries/layouts; Website & Growth at 360–1920px; and workspace route round-trips. The T-03 database acceptance previously passed and confirms no placeholder email is written.
+- Browser tests use the locally cached Chromium 158 executable because the CI browser binary could not be downloaded on this host. This is local evidence; the remote candidate workflow still must run with its configured CI browser.
+- `pnpm --filter @kka/web typecheck:tests`, `pnpm typecheck`, and `pnpm build` passed. The production build reports the existing large web-app and PDF-worker chunk warnings. Latest retrieved remote candidate run [#47317930188](https://github.com/davemusau00/KKA/actions/runs/47317930188) is a failure on the earlier `e6b1297` revision; no remote run includes commit `0b390f6`.
+- DOM-01/T-03 advances to **VERIFIED-LOCAL**. MAT-03/MAT-04/TASK-01 and CT-01 remain open for their own authenticated browser acceptance. Release CI, production/deployment, external providers and firm UAT remain unverified. No live data or public content was changed.
 
 ## Historical verification ledger — 2026-09-13
 
