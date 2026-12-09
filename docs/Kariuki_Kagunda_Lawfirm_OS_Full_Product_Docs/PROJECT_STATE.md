@@ -5,7 +5,7 @@
 **Current review:** 2026-12-09<br>
 **Source-audit revision:** `de743ac8b51a92ca01efd316dc6d1e8f09f2a964` (`main`)<br>
 **Implementation base:** `9db3f2bb492e6d26d186253d00e59029091407b4`<br>
-**Review type:** Source and public CI-history review plus local candidate access, typecheck, build, isolated PostgreSQL/Redis/worker acceptance, and authenticated browser checks. No production, external provider delivery, or restore-drill execution occurred.
+**Review type:** Source and public CI-history review plus local candidate access, typecheck, build, isolated PostgreSQL/Redis/worker acceptance, and a 32-test authenticated browser suite. No production, external provider delivery, or restore-drill execution occurred.
 
 The latest visible predeployment run on the source-audit revision failed at authorization and record-access regressions; the four preceding visible runs failed as well. The implementation base adds committed Help Center, tour, onboarding, and inventory-script changes that this run did not test. The detailed current source assessment and release gate are in [CURRENT_RELEASE_STATE.md](CURRENT_RELEASE_STATE.md). The adopted work sequence is in [the v2.1 implementation roadmap](self-service/11_IMPLEMENTATION_ROADMAP.md), with evidence tracked in [acceptance_tracker.csv](self-service/acceptance_tracker.csv).
 
@@ -41,7 +41,15 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - `pnpm --filter @kka/web test -- --config playwright.local.config.ts` passed **29 tests, 0 failed**. This includes the T-03 browser path, separate authenticated session and canonical replay; branding/document workflows; template publication and queued generation; leave retries/layouts; Website & Growth at 360–1920px; and workspace route round-trips. The T-03 database acceptance previously passed and confirms no placeholder email is written.
 - Browser tests use the locally cached Chromium 158 executable because the CI browser binary could not be downloaded on this host. This is local evidence; the remote candidate workflow still must run with its configured CI browser.
 - `pnpm --filter @kka/web typecheck:tests`, `pnpm typecheck`, and `pnpm build` passed. The production build reports the existing large web-app and PDF-worker chunk warnings. Latest retrieved remote candidate run [#47317930188](https://github.com/davemusau00/KKA/actions/runs/47317930188) is a failure on the earlier `e6b1297` revision; no remote run includes commit `0b390f6`.
-- DOM-01/T-03 advances to **VERIFIED-LOCAL**. MAT-03/MAT-04/TASK-01 and CT-01 remain open for their own authenticated browser acceptance. Release CI, production/deployment, external providers and firm UAT remain unverified. No live data or public content was changed.
+- At the 29-test checkpoint, DOM-01/T-03 advanced to **VERIFIED-LOCAL**. MAT-03/MAT-04/TASK-01 and CT-01 were still open for their own authenticated browser acceptance. Release CI, production/deployment, external providers and firm UAT remain unverified. No live data or public content was changed.
+
+### Core workflow acceptance update - 2026-12-09 (`0bb2ba5`)
+
+- `pnpm --filter @kka/web test -- --config playwright.local.config.ts` passed **32/32 tests** with cached Chromium 158. T-03/T-04/T-05/T-06 are included; Website & Growth responsive coverage runs with `RUN_WEBSITE_GROWTH_ACCEPTANCE=1`. `pnpm --filter @kka/web typecheck:tests` and `git diff --check` passed.
+- T-04: the required-task gate blocks in the UI and rejects a direct API attempt; completing the task permits canonical stage advance; a second authenticated browser session acknowledges the saved handoff. The 5 December PostgreSQL scenario separately covers skip/cross-firm denial and idempotent recipient acknowledgment.
+- T-05: UI task creation, dependency persistence, assignment notification, blocked dependent start, protected official deadline, completion and cross-session/reload persistence pass. The 5 December PostgreSQL lifecycle scenario verifies task edits, dependency-cycle rejection, and unauthorized force-complete denial.
+- T-06: Calendar UI persists the court outcome and explicitly supplied next appearance, court-directed deadline and preparation task. The locked deadline event and linked records remain visible after reload and in a second authenticated session. Replay returns the same IDs, and a finance-role account without `calendar.manage` is denied. The 5 December PostgreSQL scenario verifies audit, atomicity and queue retry/failure; external provider delivery remains unavailable.
+- The document/worker PostgreSQL suite passed **13/13** again and provisions the synthetic finance-role identity used by the permission-denial browser check. MAT-04, TASK-01 and CT-01 move to VERIFIED-LOCAL. MAT-03 stays SOURCE-WIRED pending matter edit, stale-write and edit-authorization browser coverage. Candidate CI and all live/provider/recovery/UAT gates remain open.
 
 ## Historical verification ledger — 2026-09-13
 
