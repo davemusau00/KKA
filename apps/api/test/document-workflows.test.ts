@@ -23,7 +23,7 @@ before(async()=>{
   const admin=await db.user.findUniqueOrThrow({where:{email:process.env.SEED_ADMIN_EMAIL!}});adminId=admin.id;
   const branch=await db.branch.findFirstOrThrow({where:{firmId:admin.firmId,code:'NRB'}});
   const hash=await argon2.hash(password);
-  for(const [id,email,roleKey] of [['doc-test-approver','documents.approver@example.test','managing_partner'],['doc-test-advocate','documents.advocate@example.test','advocate'],['doc-test-limited','documents.limited@example.test','paralegal']]){
+  for(const [id,email,roleKey] of [['doc-test-approver','documents.approver@example.test','managing_partner'],['doc-test-advocate','documents.advocate@example.test','advocate'],['doc-test-limited','documents.limited@example.test','paralegal'],['doc-test-finance','documents.finance@example.test','finance_officer']]){
     const role=await db.role.findFirstOrThrow({where:{firmId:admin.firmId,key:roleKey}});
     const u=await db.user.upsert({where:{id},create:{id,email,firmId:admin.firmId,fullName:`Synthetic ${roleKey}`,passwordHash:hash,status:'ACTIVE',homeBranchId:branch.id},update:{passwordHash:hash,status:'ACTIVE'}});
     await db.userRole.upsert({where:{userId_roleId:{userId:u.id,roleId:role.id}},create:{userId:u.id,roleId:role.id},update:{}});

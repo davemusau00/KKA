@@ -1,5 +1,5 @@
 import { expect, request, type APIRequestContext, test } from '@playwright/test';
-import { signInSeedAdmin } from './fixtures/auth';
+import { signInSeedAdmin, signInUser } from './fixtures/auth';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
 const webBase = process.env.TEST_WEB_URL || 'http://localhost:5173';
@@ -146,6 +146,165 @@ test('T-03 intake conversion is gated, partner-authorized, canonical, and visibl
   await expect(page.getByText(matter.internalReference, { exact: false })).toBeVisible();
 });
 
+test('T-04 stage gates block until resolved, then persist a handoff acknowledged by its recipient', async ({ page, browser }) => {
+  await signInSeedAdmin(page);
+
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const requiredTaskTitle = `Synthetic T-04 required task ${suffix}`;
+  const matterTitle = `Synthetic T-04 handoff matter ${suffix}`;
+  const branchesResponse = await page.request.get(`${apiBase}/organization/branches`, { timeout: 15_000 });
+  expect(branchesResponse.ok()).toBeTruthy();
+  const branches = await branchesResponse.json() as Array<{ id: string; code: string; active: boolean }>;
+  const branch = branches.find((candidate) => candidate.code === 'NRB' && candidate.active) ?? branches.find((candidate) => candidate.active);
+  expect(branch, 'an active firm branch is required for the acceptance matter').toBeTruthy();
+
+  const clientResponse = await postJson(page.request, '/clients', {
+    type: 'PERSON',
+    displayName: `Synthetic T-04 Client ${suffix}`,
+    phone: '+254700123456',
+  });
+  expect(clientResponse.status(), await clientResponse.text()).toBe(201);
+  const client = await clientResponse.json() as { id: string };
+
+  const templateResponse = await postJson(page.request, '/workflows', {
+    name: `Synthetic T-04 Workflow ${suffix}`,
+    practiceArea: 'Personal Injury',
+    matterType: `T-04 Acceptance ${suffix}`,
+    description: 'Disposable browser acceptance workflow.',
+  });
+  expect(templateResponse.status(), await templateResponse.text()).toBe(201);
+  const template = await templateResponse.json() as { id: string };
+
+  const versionResponse = await postJson(page.request, `/workflows/${template.id}/versions`, {
+    stages: [
+      {
+        stageNumber: 1,
+        code: 'INTAKE',
+        name: 'Intake Review',
+        allowedNextStageCodes: ['REVIEW'],
+        requiredTaskTitles: [requiredTaskTitle],
+      },
+      { stageNumber: 2, code: 'REVIEW', name: 'Receiving Review', allowedNextStageCodes: [] },
+    ],
+  });
+  expect(versionResponse.status(), await versionResponse.text()).toBe(201);
+  const version = await versionResponse.json() as { id: string };
+  const publishResponse = await postJson(page.request, `/workflows/versions/${version.id}/publish`, {});
+  expect(publishResponse.ok(), await publishResponse.text()).toBeTruthy();
+
+  const matterResponse = await postJson(page.request, '/matters', {
+    clientId: client.id,
+    title: matterTitle,
+    practiceArea: 'Personal Injury',
+    practiceCode: 'PI',
+    matterType: `T-04 Acceptance ${suffix}`,
+    workflowVersionId: version.id,
+    originatingBranchId: branch!.id,
+    responsibleBranchId: branch!.id,
+    supervisingUserId: 'doc-test-approver',
+    currentStageOwnerId: 'doc-test-approver',
+    priority: 'MEDIUM',
+    summary: 'Synthetic acceptance record only.',
+    nextAction: 'Complete the required stage task.',
+  });
+  expect(matterResponse.status(), await matterResponse.text()).toBe(201);
+  const matter = await matterResponse.json() as { id: string; internalReference: string; currentStageId: number };
+
+  const taskResponse = await postJson(page.request, '/tasks', {
+    matterId: matter.id,
+    stageNumber: 1,
+    title: requiredTaskTitle,
+    assignedToId: 'doc-test-approver',
+    priority: 'MEDIUM',
+    dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+  expect(taskResponse.status(), await taskResponse.text()).toBe(201);
+  const task = await taskResponse.json() as { id: string };
+
+  const gateResponse = await page.request.get(`${apiBase}/matters/${matter.id}/stage-validation/2`, { timeout: 15_000 });
+  expect(gateResponse.ok()).toBeTruthy();
+  const blockedGate = await gateResponse.json() as { canAdvance: boolean; blockers: Array<{ type: string; message: string; ids?: string[] }> };
+  expect(blockedGate.canAdvance).toBe(false);
+  expect(blockedGate.blockers.some((blocker) =>
+    (blocker.type === 'tasks' && blocker.ids?.includes(task.id)) ||
+    (blocker.type === 'required_tasks' && blocker.message.includes(requiredTaskTitle))
+  ), JSON.stringify(blockedGate)).toBeTruthy();
+
+  await page.goto(`${webBase}/matters/${matter.id}`);
+  await expect(page.getByText(matter.internalReference, { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: /Handoffs \(0\)/ }).click();
+  await page.getByRole('button', { name: 'Advance Matter Stage', exact: true }).click();
+  await expect(page.getByText('Transition is blocked by server prerequisites.', { exact: false })).toBeVisible();
+  await expect(page.getByText(requiredTaskTitle, { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Execute Stage Advance', exact: true })).toBeDisabled();
+
+  const blockedTransition = await postJson(page.request, `/matters/${matter.id}/stage-transitions`, {
+    toStageNumber: 2,
+    expectedCurrentStageId: 1,
+    newOwnerUserId: 'doc-test-advocate',
+    handoffNotes: 'Blocked until the required task is complete.',
+    override: false,
+  });
+  expect(blockedTransition.status()).toBe(400);
+
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const completeTask = await postJson(page.request, `/tasks/${task.id}/status`, { status: 'COMPLETED' });
+  expect(completeTask.ok(), await completeTask.text()).toBeTruthy();
+
+  await page.getByRole('button', { name: 'Advance Matter Stage', exact: true }).click();
+  await expect(page.getByText('Server reports that stage prerequisites are met.', { exact: true })).toBeVisible();
+  await page.getByLabel('Stage owner').selectOption('doc-test-advocate');
+  await page.getByPlaceholder('Record the verified work completed, remaining issues, and the next action for the receiving owner.')
+    .fill('Required intake review completed; receiving advocate to prepare the review plan.');
+  const transitionResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/matters/${matter.id}/stage-transitions`
+  );
+  await page.getByRole('button', { name: 'Execute Stage Advance', exact: true }).click();
+  const transitionResponse = await transitionResponsePromise;
+  expect(transitionResponse.status(), await transitionResponse.text()).toBe(201);
+
+  const persistedMatterResponse = await page.request.get(`${apiBase}/matters/${matter.id}`, { timeout: 15_000 });
+  expect(persistedMatterResponse.ok()).toBeTruthy();
+  const persistedMatter = await persistedMatterResponse.json() as { currentStageId: number; currentStageOwnerId: string };
+  expect(persistedMatter.currentStageId).toBe(2);
+  expect(persistedMatter.currentStageOwnerId).toBe('doc-test-advocate');
+  const handoffsResponse = await page.request.get(`${apiBase}/matters/handoffs`, { timeout: 15_000 });
+  expect(handoffsResponse.ok()).toBeTruthy();
+  const handoffs = await handoffsResponse.json() as Array<{ id: string; matterId: string; toUserId: string; acknowledgedAt: string | null; handoffNotes: string }>;
+  const handoff = handoffs.find((candidate) => candidate.matterId === matter.id);
+  expect(handoff?.toUserId).toBe('doc-test-advocate');
+  expect(handoff?.handoffNotes).toContain('Required intake review completed');
+  expect(handoff?.acknowledgedAt).toBeNull();
+
+  const receiverContext = await browser.newContext();
+  try {
+    const receiverPage = await receiverContext.newPage();
+    await signInUser(
+      receiverPage,
+      'documents.advocate@example.test',
+      process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!',
+    );
+    await receiverPage.goto(`${webBase}/matters/${matter.id}`);
+    await expect(receiverPage.getByText(matter.internalReference, { exact: false })).toBeVisible();
+    await receiverPage.getByRole('button', { name: /Handoffs \(1\)/ }).click();
+    await expect(receiverPage.getByText('Awaiting receipt acceptance from', { exact: false })).toBeVisible();
+    const acknowledgmentPromise = receiverPage.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/matters/handoffs/${handoff!.id}/acknowledge`
+    );
+    await receiverPage.getByRole('button', { name: 'Acknowledge Receipt & Accept Responsibility', exact: true }).first().click();
+    expect((await acknowledgmentPromise).ok()).toBeTruthy();
+    await expect(receiverPage.getByText('Accepted and acknowledged by', { exact: false }).first()).toBeVisible();
+  } finally {
+    await receiverContext.close();
+  }
+
+  const acknowledgedHandoffsResponse = await page.request.get(`${apiBase}/matters/handoffs`, { timeout: 15_000 });
+  const acknowledgedHandoffs = await acknowledgedHandoffsResponse.json() as Array<{ id: string; acknowledgedByUserId: string | null; acknowledgedAt: string | null }>;
+  const acknowledged = acknowledgedHandoffs.find((candidate) => candidate.id === handoff!.id);
+  expect(acknowledged?.acknowledgedByUserId).toBe('doc-test-advocate');
+  expect(acknowledged?.acknowledgedAt).toBeTruthy();
+});
+
 test('T-05 tasks save canonically, notify assignees, enforce dependencies, and protect official deadlines', async ({ page }) => {
   await signInSeedAdmin(page);
   await page.goto(`${webBase}/tasks`);
@@ -214,15 +373,13 @@ test('T-05 tasks save canonically, notify assignees, enforce dependencies, and p
   const deadlineEdit = await patchJson(page.request, `/tasks/${dependent.id}`, { officialDeadlineAt: changedDeadline });
   expect(deadlineEdit.status()).toBe(400);
 
-  const blockedResponsePromise = page.waitForResponse((response) =>
-    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/tasks/${dependent.id}/status`
-  );
+  const serverBypass = await postJson(page.request, `/tasks/${dependent.id}/status`, { status: 'IN_PROGRESS' });
+  expect(serverBypass.status()).toBe(400);
   await page.getByRole('combobox', { name: `Status for ${dependentTitle}` }).selectOption('in_progress');
-  const blockedResponse = await blockedResponsePromise;
-  expect(blockedResponse.status()).toBe(400);
-  await expect(page.getByRole('heading', { name: 'Task Dependency Protection Enforced' })).toBeVisible();
+  await expect(page.getByText('Task Dependency Protection Enforced', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: `Status for ${dependentTitle}` })).toHaveValue('todo');
 
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Understood, Return', exact: true }).click();
   const prerequisiteCompletePromise = page.waitForResponse((response) =>
     response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/tasks/${prerequisite.id}/status`
   );
@@ -253,4 +410,183 @@ test('T-05 tasks save canonically, notify assignees, enforce dependencies, and p
   await page.reload();
   await page.getByRole('button', { name: 'Firm-Wide', exact: true }).click();
   await expect(page.getByRole('combobox', { name: `Status for ${dependentTitle}` })).toHaveValue('in_progress');
+});
+
+test('T-06 court outcomes persist linked court work, survive replay, and enforce recording permission', async ({ page, browser }) => {
+  await signInSeedAdmin(page);
+
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const clientResponse = await postJson(page.request, '/clients', {
+    type: 'PERSON',
+    displayName: `Synthetic T-06 Client ${suffix}`,
+    phone: '+254700123456',
+  });
+  expect(clientResponse.status(), await clientResponse.text()).toBe(201);
+  const client = await clientResponse.json() as { id: string };
+  const branchesResponse = await page.request.get(`${apiBase}/organization/branches`, { timeout: 15_000 });
+  expect(branchesResponse.ok()).toBeTruthy();
+  const branches = await branchesResponse.json() as Array<{ id: string; code: string; active: boolean }>;
+  const branch = branches.find((candidate) => candidate.code === 'NRB' && candidate.active) ?? branches.find((candidate) => candidate.active);
+  expect(branch, 'an active firm branch is required for the acceptance matter').toBeTruthy();
+
+  const matterResponse = await postJson(page.request, '/matters', {
+    clientId: client.id,
+    title: `Synthetic T-06 Court Matter ${suffix}`,
+    practiceArea: 'Personal Injury',
+    practiceCode: 'PI',
+    matterType: `T-06 Acceptance ${suffix}`,
+    originatingBranchId: branch!.id,
+    responsibleBranchId: branch!.id,
+    supervisingUserId: 'doc-test-approver',
+    currentStageOwnerId: 'doc-test-approver',
+    priority: 'MEDIUM',
+    summary: 'Synthetic court outcome acceptance record.',
+  });
+  expect(matterResponse.status(), await matterResponse.text()).toBe(201);
+  const matter = await matterResponse.json() as { id: string; internalReference: string };
+
+  const today = new Date().toISOString().slice(0, 10);
+  const eventTitle = `Synthetic T-06 Mention ${suffix}`;
+  const eventResponse = await postJson(page.request, '/calendar/events', {
+    matterId: matter.id,
+    title: eventTitle,
+    eventType: 'COURT',
+    startAt: `${today}T06:00:00.000Z`,
+    endAt: `${today}T07:00:00.000Z`,
+    timezone: 'Africa/Nairobi',
+    assignedUserId: 'doc-test-approver',
+    sourceType: 'ACCEPTANCE',
+    editPolicy: 'REASON_REQUIRED',
+    notes: 'Synthetic appearance record for authenticated acceptance.',
+  });
+  expect(eventResponse.status(), await eventResponse.text()).toBe(201);
+  const event = await eventResponse.json() as { id: string };
+
+  const outcomeText = 'Court directed the respondent to file submissions and adjourned the matter for mention.';
+  const nextHearingDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const officialDeadlineDate = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const filingTitle = `Synthetic T-06 Court Submissions ${suffix}`;
+
+  await page.goto(`${webBase}/calendar`);
+  await expect(page.getByRole('heading', { name: 'Court Calendar & Case Appearances' })).toBeVisible();
+  await page.getByRole('button', { name: 'agenda', exact: true }).click();
+  const eventCard = page.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  await expect(eventCard).toBeVisible();
+  await eventCard.getByRole('button', { name: 'Record Outcome', exact: true }).click();
+
+  const outcomeForm = page.locator('form').filter({ hasText: 'Record Court Outcome & Auto-Workflow' });
+  await expect(outcomeForm).toBeVisible();
+  await outcomeForm.locator('select').first().selectOption('adjourned');
+  await outcomeForm.getByPlaceholder('e.g. Defendant counsel granted 14 days to file replying affidavit. Mention on 28th October for pre-trial directions...')
+    .fill(outcomeText);
+  await outcomeForm.locator('input[type="date"]').nth(0).fill(nextHearingDate);
+  await outcomeForm.locator('input[type="checkbox"]').first().check();
+  await outcomeForm.locator('input[type="date"]').nth(1).fill(officialDeadlineDate);
+  await outcomeForm.getByPlaceholder('e.g. File and serve Supplementary Affidavit & Submissions').fill(filingTitle);
+
+  const outcomeRequestPromise = page.waitForRequest((request) =>
+    request.method() === 'POST' && new URL(request.url()).pathname === `/api/v1/calendar/events/${event.id}/court-outcome`
+  );
+  const outcomeResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/calendar/events/${event.id}/court-outcome`
+  );
+  await outcomeForm.getByRole('button', { name: 'Save & Propagate Workflow', exact: true }).click();
+  const [outcomeRequest, outcomeResponse] = await Promise.all([outcomeRequestPromise, outcomeResponsePromise]);
+  expect(outcomeResponse.status(), await outcomeResponse.text()).toBe(201);
+  const submittedOutcome = outcomeRequest.postDataJSON() as {
+    outcome: string;
+    status: string;
+    nextDate?: string;
+    directions?: string;
+    deadline?: { officialDueAt: string; title: string; taskTitle?: string; assignedToId?: string };
+  };
+  expect(submittedOutcome.status).toBe('adjourned');
+  expect(submittedOutcome.outcome).toBe(outcomeText);
+  expect(submittedOutcome.nextDate).toContain(nextHearingDate);
+  expect(submittedOutcome.deadline?.title).toBe(filingTitle);
+  expect(submittedOutcome.deadline?.officialDueAt).toContain(officialDeadlineDate);
+
+  const outcomeResult = await outcomeResponse.json() as {
+    replayed: boolean;
+    calendarSyncStatus: string;
+    outcome: { id: string; eventId: string; nextEventId: string | null; deadlineId: string | null; deadlineEventId: string | null; taskId: string | null };
+    event: { id: string; status: string };
+    nextEvent: { id: string } | null;
+    deadline: { id: string; officialDueAt: string } | null;
+    deadlineEvent: { id: string; editPolicy: string } | null;
+    task: { id: string; title: string; officialDeadlineAt: string } | null;
+  };
+  expect(outcomeResult.replayed).toBe(false);
+  expect(outcomeResult.outcome.eventId).toBe(event.id);
+  expect(outcomeResult.event.status).toBe('adjourned');
+  expect(outcomeResult.nextEvent?.id).toBe(outcomeResult.outcome.nextEventId);
+  expect(outcomeResult.deadline?.id).toBe(outcomeResult.outcome.deadlineId);
+  expect(outcomeResult.deadlineEvent?.id).toBe(outcomeResult.outcome.deadlineEventId);
+  expect(outcomeResult.deadlineEvent?.editPolicy).toBe('LOCKED');
+  expect(outcomeResult.task?.id).toBe(outcomeResult.outcome.taskId);
+  expect(outcomeResult.task?.title).toBe(`Draft Pleadings / Submissions (${eventTitle})`);
+  expect(outcomeResult.task?.officialDeadlineAt).toContain(officialDeadlineDate);
+  expect(['QUEUED', 'RETRY_REQUIRED']).toContain(outcomeResult.calendarSyncStatus);
+  await expect(page.getByRole('status').filter({ hasText: 'The court outcome and linked records are saved.' })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'agenda', exact: true }).click();
+  const savedEventCard = page.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  await expect(savedEventCard).toBeVisible();
+  await expect(savedEventCard.getByRole('button', { name: 'Record Outcome', exact: true })).toHaveCount(0);
+  await savedEventCard.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(page.getByText(outcomeText, { exact: true })).toBeVisible();
+
+  const reviewerContext = await browser.newContext();
+  const reviewerSession = await createApiSession('documents.approver@example.test', process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
+  const limitedSession = await createApiSession('documents.finance@example.test', process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
+  try {
+    const persistedEventsResponse = await reviewerSession.get(`${apiBase}/calendar/events?matterId=${encodeURIComponent(matter.id)}`, { timeout: 15_000 });
+    expect(persistedEventsResponse.ok()).toBeTruthy();
+    const persistedEvents = await persistedEventsResponse.json() as Array<{
+      id: string;
+      eventType: string;
+      title: string;
+      outcomeRecord?: { id: string; eventId: string; nextEventId: string | null; deadlineId: string | null; taskId: string | null } | null;
+    }>;
+    const persistedEvent = persistedEvents.find((candidate) => candidate.id === event.id);
+    expect(persistedEvent?.outcomeRecord?.id).toBe(outcomeResult.outcome.id);
+    expect(persistedEvents.some((candidate) => candidate.id === outcomeResult.nextEvent?.id && candidate.eventType === 'COURT')).toBeTruthy();
+    expect(persistedEvents.some((candidate) => candidate.id === outcomeResult.deadlineEvent?.id && candidate.eventType === 'DEADLINE')).toBeTruthy();
+
+    const persistedTasksResponse = await reviewerSession.get(`${apiBase}/tasks?matterId=${encodeURIComponent(matter.id)}`, { timeout: 15_000 });
+    expect(persistedTasksResponse.ok()).toBeTruthy();
+    const persistedTasks = await persistedTasksResponse.json() as Array<{ id: string; title: string; officialDeadlineAt: string | null }>;
+    expect(persistedTasks.filter((candidate) => candidate.id === outcomeResult.task?.id)).toHaveLength(1);
+    expect(persistedTasks.find((candidate) => candidate.id === outcomeResult.task?.id)?.officialDeadlineAt).toContain(officialDeadlineDate);
+
+    const replayResponse = await postJson(reviewerSession, `/calendar/events/${event.id}/court-outcome`, submittedOutcome);
+    expect(replayResponse.ok(), await replayResponse.text()).toBeTruthy();
+    const replay = await replayResponse.json() as typeof outcomeResult;
+    expect(replay.replayed).toBe(true);
+    expect(replay.outcome.id).toBe(outcomeResult.outcome.id);
+    expect(replay.nextEvent?.id).toBe(outcomeResult.nextEvent?.id);
+    expect(replay.deadline?.id).toBe(outcomeResult.deadline?.id);
+    expect(replay.task?.id).toBe(outcomeResult.task?.id);
+
+    const deniedReplay = await postJson(limitedSession, `/calendar/events/${event.id}/court-outcome`, submittedOutcome);
+    expect(deniedReplay.status()).toBe(403);
+
+    const reviewerPage = await reviewerContext.newPage();
+    await signInUser(
+      reviewerPage,
+      'documents.approver@example.test',
+      process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!',
+    );
+    await reviewerPage.goto(`${webBase}/calendar`);
+    await reviewerPage.getByRole('button', { name: 'agenda', exact: true }).click();
+    const reviewerEventCard = reviewerPage.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+    await expect(reviewerEventCard).toBeVisible();
+    await reviewerEventCard.getByRole('button', { name: 'Details', exact: true }).click();
+    await expect(reviewerPage.getByText(outcomeText, { exact: true })).toBeVisible();
+  } finally {
+    await reviewerContext.close();
+    await reviewerSession.dispose();
+    await limitedSession.dispose();
+  }
 });
