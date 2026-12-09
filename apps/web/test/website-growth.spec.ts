@@ -1,13 +1,10 @@
 import { test, expect } from '@playwright/test';
+import { signInSeedAdmin } from './fixtures/auth';
 
 test.skip(!process.env.RUN_WEBSITE_GROWTH_ACCEPTANCE, 'Set RUN_WEBSITE_GROWTH_ACCEPTANCE=1 with a seeded local admin to run the authenticated workspace acceptance.');
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.locator('input[type="email"]').fill(process.env.SEED_ADMIN_EMAIL || 'documents.admin@example.test');
-  await page.locator('input[type="password"]').fill(process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
-  await page.getByRole('button', { name: 'Sign In with Session Cookie' }).click();
+  await signInSeedAdmin(page);
   await expect(page.getByRole('button', { name: /Website & Growth/ }).first()).toBeVisible({ timeout: 15000 });
   await page.getByRole('button', { name: /Website & Growth/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Public Site, Media & Lead Operations' })).toBeVisible();

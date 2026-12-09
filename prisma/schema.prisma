@@ -2598,7 +2598,7 @@ model MeetingSeries {
   matterId           String?
   organizerId        String
   agendaTemplate     Json?
-  defaultAttendeeIds String[]
+  defaultAttendeeIds String[]  @default([])
   rollingHorizonDays Int       @default(90)
   lastGeneratedUntil DateTime?
   isActive           Boolean   @default(true)

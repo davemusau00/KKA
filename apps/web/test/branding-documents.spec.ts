@@ -1,13 +1,10 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import { signInSeedAdmin } from './fixtures/auth';
 const apiBase=process.env.TEST_API_URL||'http://localhost:5173/api/v1';
 test.beforeEach(async({page})=>{
   page.on('pageerror', error => { throw error; });
-  await page.goto('/');
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.locator('input[type="email"]').fill(process.env.SEED_ADMIN_EMAIL||'documents.admin@example.test');
-  await page.locator('input[type="password"]').fill(process.env.SEED_ADMIN_PASSWORD||'Kka-Documents-Test-2026!');
-  await page.getByRole('button',{name:'Sign In with Session Cookie'}).click();
+  await signInSeedAdmin(page);
   await expect(page.getByRole('button',{name:/Admin & Staff|Documents/}).first()).toBeVisible({timeout:15000});
 });
 test('managed logo upload, persistence, default restoration, and document placement UI',async({page})=>{
