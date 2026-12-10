@@ -124,3 +124,10 @@ This record supersedes the historical tier checklist. Backend module existence, 
 ## Deployment-dependent gates recorded 2026-09-13 (historical)
 
 Separate staging/production provisioning, real-domain DNS/TLS/cookies/CORS/WebSockets, live provider credentials (SMTP, SMS gateway, Judiciary CTS), production imports and firm policy sign-off, accountable staff acceptance, and off-site backup restore drill remain open. Demonstrate at most one hour of data loss and restoration within four hours on the production VPS.
+
+### 10 December 2026 - CT-04 pre-trial requirements
+
+- Commit `1c3efa5` connects pre-trial requirements to saved court outcomes, official deadlines, tasks and exact document versions. The server derives evidence status on read and audits requirement writes. Staff verify the completeness of the directions and retain control of formal readiness.
+- Additive migration `20261210110000_court_compliance_evidence` adds requirements with foreign keys to the existing evidence records. It applied to the prior isolated schema and a blank database. Repeat deploy reported no pending migrations, schema diff reported no drift, and fixture seeding passed.
+- The isolated court database suite passed **9/9**. The focused Chromium regression passed **7/7** across T-03 through T-07 and MAT-03. The CT-04 scenario includes a failed save, a successful retry, task completion, refresh, and read with write denial in a second session at 390 px. Repository typecheck, web lint, browser test typecheck, API/web build, and Prisma validation passed.
+- DOM-02 is **VERIFIED-LOCAL**. Direct CTS submission is unavailable. Formal readiness and candidate CI remain separate gates.

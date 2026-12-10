@@ -34,7 +34,13 @@ Open **Court Operations ? Filing and service** or the corresponding matter workf
 
 For service, register the summons, party and responsible agent. Record each attempt with its actual time and outcome. To record effected service, select the exact affidavit version. After filing the affidavit externally, record its filing reference and time. FirmOS records the evidence and does not submit directly to CTS. If a save is uncertain, refresh and compare the saved record against its source before retrying.
 
-The pre-trial compliance checklist is unavailable for readiness certification. Historical records with missing evidence versions should be reconciled against the source documents by authorized staff.
+Historical filing and service records with missing evidence versions should be reconciled against the source documents by authorized staff.
+
+## Pre-trial requirements (verified locally)
+
+Record the actual court directions and any official deadline with the court outcome. In the matter, open **Workflow**, then **Pre-Trial Directions**. Review the directions and official date, and add each requirement the responsible advocate confirms. Choose whether it needs a completed task, an approved document version, or both. Evidence can be linked later.
+
+Use **Refresh records** after completing a linked task or approving a document. Evidence stays pending when a required link is missing or incomplete. If evidence is restricted, ask an authorized reviewer to check it. The completed evidence message covers the requirements entered under the recorded directions. The firm decides formal readiness and stage progression.
 
 ## Current CMS quick guide (source-backed controls; runtime acceptance pending)
 
