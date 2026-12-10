@@ -1140,6 +1140,7 @@ model Task {
   dependencies TaskDependency[] @relation("TaskDependencies")
   dependents   TaskDependency[] @relation("TaskDependents")
   documents    TaskDocument[]
+  courtRequirements CourtComplianceRequirement[]
 
   @@index([assignedToId, status, dueAt])
   @@index([matterId, status])
@@ -1273,8 +1274,36 @@ model CourtOutcomeRecord {
   recordedAt           DateTime @default(now())
 
   event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  complianceRequirements CourtComplianceRequirement[]
 
   @@index([recordedById, recordedAt])
+}
+
+enum CourtComplianceEvidenceKind {
+  TASK
+  DOCUMENT
+  BOTH
+}
+
+model CourtComplianceRequirement {
+  id                String   @id @default(cuid())
+  outcomeId         String
+  requestKey        String
+  title             String
+  evidenceKind      CourtComplianceEvidenceKind
+  taskId            String?
+  documentVersionId String?
+  revision          Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  outcome         CourtOutcomeRecord @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+  task            Task?              @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  documentVersion DocumentVersion?   @relation(fields: [documentVersionId], references: [id], onDelete: SetNull)
+
+  @@unique([outcomeId, requestKey])
+  @@index([taskId])
+  @@index([documentVersionId])
 }
 
 model CalendarParticipant {
@@ -1489,6 +1518,7 @@ model DocumentVersion {
   reviews                DocumentReview[]
   inputMarkApplications  DocumentMarkApplication[] @relation("MarkInputVersion")
   outputMarkApplications DocumentMarkApplication[] @relation("MarkOutputVersion")
+  courtRequirements      CourtComplianceRequirement[]
 
   @@unique([documentId, versionNumber])
   @@index([checksumSha256])

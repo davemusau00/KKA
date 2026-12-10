@@ -92,7 +92,7 @@ jobs:
         env:
           RUN_COURT_OUTCOME_DB_ACCEPTANCE: '1'
         run: pnpm --filter @kka/api test:court-outcome-db
-      - name: Database-backed court filing and service evidence acceptance
+      - name: Database-backed court filing, service and compliance evidence acceptance
         env:
           RUN_COURT_WORKFLOW_DB_ACCEPTANCE: '1'
         run: pnpm --filter @kka/api test:court-db

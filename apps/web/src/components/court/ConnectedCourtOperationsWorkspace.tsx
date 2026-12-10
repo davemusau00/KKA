@@ -1319,11 +1319,9 @@ export const ConnectedCourtOperationsWorkspace: React.FC<{
         <footer className="flex items-start gap-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3 text-xs text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Pre-trial compliance has no server-backed checklist/evidence model
-            yet. Do not certify readiness from the demo checklist. Record court
-            directions and deadlines through the court diary and task workflows;
-            the pre-trial checklist remains unavailable for production status
-            claims.
+            Record directions and official deadlines in the court diary. Open
+            the matter's Pre-Trial Directions stage to track each requirement
+            against its task or document evidence.
           </p>
         </footer>
       </div>

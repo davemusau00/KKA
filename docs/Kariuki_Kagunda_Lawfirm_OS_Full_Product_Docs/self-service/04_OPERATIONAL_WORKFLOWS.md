@@ -20,6 +20,12 @@ All workflows below are target acceptance contracts unless explicitly described 
 | APR-01 Approvals | Partner opens pending request; inspects underlying item; approves/rejects with reason. | Server decision and domain effect; stale or duplicate decision rejected/handled idempotently. |
 | COM-01 Communication | Open authorized matter channel; message, mention, link document/task; review notification. | Real message and membership authorization; recipient and realtime rechecked; delivery states separate from record save. |
 
+## CT-04 pre-trial evidence model
+
+The existing court outcome stores recorded directions and references the authoritative official deadline. A `CourtComplianceRequirement` belongs to a court outcome and records a staff-entered requirement, the type of evidence it needs, and optional links to a task and an exact document version on the same matter. A requirement can be recorded before its evidence exists. Edits carry the last seen revision, and creating a requirement can safely replay the original request.
+
+Evidence is evaluated on each read. A linked task must be completed and a linked document version must have been approved or executed. For requirements that need both, both checks must pass. Missing, incomplete, or inaccessible evidence prevents the direction from showing evidence complete. These results cover the recorded requirements. The responsible advocate confirms completeness of the requirements and the firm retains control of formal readiness and stage transition policy.
+
 ## Personal injury stages
 
 | Stage group | Completion work |

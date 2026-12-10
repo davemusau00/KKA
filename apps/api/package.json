@@ -14,7 +14,7 @@
     "test:matter-stage-db": "tsx --test test/matter-stage-transition.database.test.ts",
     "test:tasks-db": "tsx --test test/tasks-lifecycle.database.test.ts",
     "test:court-outcome-db": "tsx --test test/calendar-outcome.database.test.ts",
-    "test:court-db": "tsx --test test/court-evidence.test.ts test/court-workflows.database.test.ts",
+    "test:court-db": "tsx --test test/court-evidence.test.ts test/court-workflows.database.test.ts test/court-compliance.database.test.ts",
     "test:documents": "tsx --test test/document-workflows.test.ts",
     "test:website": "node --test test/website-integration.test.cjs"
   },

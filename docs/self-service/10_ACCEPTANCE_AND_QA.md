@@ -25,7 +25,7 @@ The last retrieved CI run passed build-related steps and failed authorization re
 | T-04 | Matter stage transition | Server prerequisites enforced, handoff persisted and acknowledged. |
 | T-05 | Tasks and deadlines | Linked task and notification; statutory controls preserved. |
 | T-06 | Court outcome | Atomic linked dates/deadline/task/audit, duplicate replay safe. |
-| T-07 | Filing/service | Real evidence, persisted status and negative transition tests. |
+| T-07 | Filing, service and pre-trial evidence | Real evidence, persisted status and negative transition tests for filing and service. Pre-trial requirements follow saved court directions and deadlines, with current linked evidence, blocked readiness when evidence is incomplete, and verified access and replay. |
 | T-08 | PI evidence/hearing | Full details persist and authorized second user retrieves. |
 | T-09 | Recovery/closure | Recovery persists; closure blocked until approved evidence/funds/tasks conditions satisfied. |
 | T-10 | Document storage | Real binary upload/download/version and permission tests; source preserved after marks. |
