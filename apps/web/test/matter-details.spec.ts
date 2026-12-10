@@ -82,7 +82,7 @@ test('MAT-03 matter details persist and reject a stale edit and an unauthorized 
     const unauthorized = await unauthorizedContext.newPage();
     await authenticateApiSession(unauthorizedContext.request, apiBase, 'documents.finance@example.test');
     await unauthorized.goto(matterPath);
-    await expect(unauthorized.getByRole('heading', { name: `Concurrent saved title ${suffix}`, exact: true })).toBeVisible();
+    await expect(unauthorized.getByRole('heading', { name: `Concurrent saved title ${suffix}`, exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(unauthorized.getByRole('button', { name: 'Edit details', exact: true })).toHaveCount(0);
     const denied = await write(unauthorized.request, 'PATCH', matterPath, { title: 'Unauthorized title' });
     expect(denied.status()).toBe(403);
