@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { authenticateApiSession } from './fixtures/auth';
+import { authenticateApiSession, openAuthenticatedWorkspace } from './fixtures/auth';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
 const webBase = process.env.TEST_WEB_URL || 'http://localhost:5173';
@@ -12,7 +12,7 @@ async function post(client: APIRequestContext, path: string, data: unknown) {
 }
 
 async function openStage(page: Page, matterId: string) {
-  await page.goto(`${webBase}/matters/${matterId}`);
+  await openAuthenticatedWorkspace(page, `${webBase}/matters/${matterId}`);
   await page.getByRole('button', { name: /^Workflow \(Stage/ }).click();
   await page.getByRole('button', { name: '12. Pre-Trial Directions', exact: true }).click();
   return page.getByRole('region', { name: 'Pre-trial requirements' });

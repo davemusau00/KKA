@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
-import { authenticateApiSession } from './fixtures/auth';
+import { authenticateApiSession, openAuthenticatedWorkspace } from './fixtures/auth';
 import { syntheticPdf } from './fixtures/pdf';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
@@ -52,7 +52,7 @@ async function openAuthenticatedCourtPage(browser: Browser) {
   const context = await browser.newContext({ baseURL: webBase });
   const page = await context.newPage();
   await authenticateApiSession(page.request, apiBase, 'documents.limited@example.test');
-  await page.goto(`${webBase}/court`);
+  await openAuthenticatedWorkspace(page, `${webBase}/court`);
   await page.getByRole('button', { name: 'Filing and service', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Filing and service evidence' })).toBeVisible({ timeout: 20_000 });
   return { context, page };
@@ -99,7 +99,7 @@ test('T-07 court filing and service evidence persists across reload and a second
   const summons = await createStoredDocument(page.request, matter.id, `Synthetic T-07 approved summons ${suffix}`, reviewer);
   const affidavit = await createStoredDocument(page.request, matter.id, `Synthetic T-07 affidavit ${suffix}`);
 
-  await page.goto(`${webBase}/court`);
+  await openAuthenticatedWorkspace(page, `${webBase}/court`);
   await page.getByRole('button', { name: 'Filing and service', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Filing and service evidence' })).toBeVisible();
   await page.getByLabel('Current matter for court records').selectOption(matter!.id);

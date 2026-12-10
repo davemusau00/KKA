@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
-import { authenticateApiSession } from './fixtures/auth';
+import { authenticateApiSession, openAuthenticatedWorkspace } from './fixtures/auth';
 import { syntheticPdf } from './fixtures/pdf';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
@@ -14,7 +14,7 @@ async function post(client: APIRequestContext, path: string, data: unknown) {
 }
 
 async function openDocuments(page: Page, matterId: string) {
-  await page.goto(`${webBase}/matters/${matterId}`);
+  await openAuthenticatedWorkspace(page, `${webBase}/matters/${matterId}`);
   await page.getByRole('main').getByRole('button', { name: 'Documents', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Matter documents' })).toBeVisible();
 }
@@ -154,7 +154,7 @@ test('DOC-02 an assigned reviewer decides the exact version after a newer upload
     await expect(submitterReview.getByRole('heading', { name: 'Review version 2' })).toBeVisible();
 
     const reviewerPage = await reviewerContext.newPage();
-    await reviewerPage.goto(`${webBase}/approvals`);
+    await openAuthenticatedWorkspace(reviewerPage, `${webBase}/approvals`);
     const queue = reviewerPage.getByRole('region', { name: 'Assigned document reviews' });
     const assignment = queue.getByRole('article').filter({ hasText: title });
     await assignment.getByRole('link', { name: 'Open version 1' }).click();
