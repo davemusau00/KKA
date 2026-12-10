@@ -328,7 +328,7 @@ interface AppContextType {
   deleteStageFromWorkflow: (workflowId: string, stageId: number) => void;
 
   // Operational Functions
-  updateMatter: (id: string, updates: Partial<Matter>) => Promise<{ success: boolean; error?: string }>;
+  updateMatter: (id: string, updates: Partial<Matter>, expectedUpdatedAt: string) => Promise<{ success: boolean; error?: string }>;
   advanceMatterStage: (matterId: string, toStageId: number, newOwnerId: string, handoffNotes: string) => Promise<{ success: boolean; error?: string }>;
   advanceMatterStageExpanded: (
     matterId: string,
@@ -1263,7 +1263,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Matter Creation
   // Update Matter
-  const updateMatter = useCallback(async (id: string, updates: Partial<Matter>) => {
+  const updateMatter = useCallback(async (id: string, updates: Partial<Matter>, expectedUpdatedAt: string) => {
     const current = matters.find((matter) => matter.id === id);
     if (!current) return { success: false, error: 'Matter is not loaded. Refresh and try again.' };
     try {
@@ -1277,7 +1277,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ...(updates.priority !== undefined ? { priority: updates.priority.toUpperCase() } : {}),
         ...(updates.summary !== undefined ? { summary: updates.summary } : {}),
         ...(updates.nextAction !== undefined ? { nextAction: updates.nextAction } : {}),
-        expectedUpdatedAt: current.updatedAt,
+        expectedUpdatedAt,
       });
       setMatters((previous) => previous.map((matter) => matter.id === id ? saved : matter));
       return { success: true };

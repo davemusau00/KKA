@@ -107,6 +107,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
   // Stage advance modal
   const [showStageModal, setShowStageModal] = useState(false);
   const [showEditMatterModal, setShowEditMatterModal] = useState(false);
+  const [editMatterVersion, setEditMatterVersion] = useState<string | null>(null);
   const [editMatterDraft, setEditMatterDraft] = useState({ title: matter.title, summary: matter.summary, nextAction: matter.nextAction, priority: matter.priority });
   const [editMatterError, setEditMatterError] = useState<string | null>(null);
   const [savingMatter, setSavingMatter] = useState(false);
@@ -227,6 +228,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
   };
 
   const openMatterEditor = () => {
+    setEditMatterVersion(matter.updatedAt);
     setEditMatterDraft({ title: matter.title, summary: matter.summary, nextAction: matter.nextAction, priority: matter.priority });
     setEditMatterError(null);
     setShowEditMatterModal(true);
@@ -234,9 +236,10 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
 
   const handleSaveMatterDetails = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (savingMatter || !editMatterVersion) return;
     setSavingMatter(true);
     setEditMatterError(null);
-    const result = await updateMatter(matter.id, editMatterDraft);
+    const result = await updateMatter(matter.id, editMatterDraft, editMatterVersion);
     setSavingMatter(false);
     if (result.success) setShowEditMatterModal(false);
     else setEditMatterError(result.error || 'Matter details were not saved.');
@@ -1680,8 +1683,8 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
       {/* Advance Stage Modal */}
       {showEditMatterModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
-          <form onSubmit={handleSaveMatterDetails} className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
-            <h2 className="text-lg font-bold">Edit matter details</h2>
+          <form onSubmit={handleSaveMatterDetails} role="dialog" aria-modal="true" aria-labelledby="matter-editor-title" className="w-full max-w-xl max-h-full overflow-y-auto space-y-4 rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
+            <h2 id="matter-editor-title" className="text-lg font-bold">Edit matter details</h2>
             <label className="block text-xs text-slate-300">Matter title<input required minLength={2} maxLength={300} value={editMatterDraft.title} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, title: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>
             <label className="block text-xs text-slate-300">Summary<textarea maxLength={10000} rows={3} value={editMatterDraft.summary} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, summary: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>
             <label className="block text-xs text-slate-300">Next action<textarea maxLength={1500} rows={2} value={editMatterDraft.nextAction} onChange={(event) => setEditMatterDraft((draft) => ({ ...draft, nextAction: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100" /></label>

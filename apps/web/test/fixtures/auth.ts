@@ -1,4 +1,15 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+
+export async function authenticateApiSession(client: APIRequestContext, apiBase: string, email: string) {
+  const csrf = await client.get(`${apiBase}/auth/csrf`);
+  expect(csrf.ok()).toBeTruthy();
+  const { token } = await csrf.json() as { token: string };
+  const login = await client.post(`${apiBase}/auth/login`, {
+    headers: { 'X-CSRF-Token': token },
+    data: { email, password: process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!' },
+  });
+  expect(login.status(), await login.text()).toBe(201);
+}
 
 export async function signInUser(page: Page, email: string, password: string) {
   await page.goto('/');

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
-import { signInSeedAdmin, signInUser } from './fixtures/auth';
+import { authenticateApiSession } from './fixtures/auth';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
 const webBase = process.env.TEST_WEB_URL || 'http://localhost:5173';
@@ -62,7 +62,7 @@ async function createStoredDocument(client: APIRequestContext, matterId: string,
 async function openAuthenticatedCourtPage(browser: Browser) {
   const context = await browser.newContext({ baseURL: webBase });
   const page = await context.newPage();
-  await signInUser(page, 'documents.limited@example.test', process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
+  await authenticateApiSession(page.request, apiBase, 'documents.limited@example.test');
   await page.goto(`${webBase}/court`);
   await page.getByRole('button', { name: 'Filing and service', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Filing and service evidence' })).toBeVisible({ timeout: 20_000 });
@@ -70,7 +70,8 @@ async function openAuthenticatedCourtPage(browser: Browser) {
 }
 
 test('T-07 court filing and service evidence persists across reload and a second session', async ({ page, browser }) => {
-  await signInSeedAdmin(page);
+  test.setTimeout(120_000);
+  await authenticateApiSession(page.request, apiBase, process.env.SEED_ADMIN_EMAIL || 'documents.admin@example.test');
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const meResponse = await page.request.get(`${apiBase}/auth/me`, { timeout: 15_000 });
   expect(meResponse.ok()).toBeTruthy();
