@@ -64,6 +64,12 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - `matter-details.spec.ts` passed against the isolated API and browser. It covers save, reload, a concurrent authorized write and finance read access with write denial. MAT-03 is **VERIFIED-LOCAL**.
 - The final serial Chromium run passed **6/6** across T-03 through T-07 and MAT-03 at `35360a4`. Earlier runs encountered browser teardown and workspace hydration timeouts. Candidate CI remains open.
 
+### 10 December 2026 - Matter document upload and retrieval
+
+- Commit 6ad7ab0 connects Matter Documents to the existing private storage and version API. The matter stays fixed to the opened record, and the selected version downloads using the stored filename. When the initial file upload fails after the document record saves, staff can retry the upload on that record. A later file creates a separate immutable version.
+- Chromium passed **15/15** across the document, court filing, pre-trial and branding regressions. T-10 verified the failed-first-upload retry, separate-session download of both originals byte-for-byte and cross-firm denial. The focused download authorization and audit suite passed **3/3**. The real-worker document suite passed **13/13**, including byte preservation of the original after controlled mark application. API build, web lint, browser test typecheck and web build passed.
+- DOC-01/T-10 is **VERIFIED-LOCAL**. DOM-04 remains **SOURCE-WIRED** while staff submission, reviewer decisions for exact versions and candidate CI remain open.
+
 ## Historical verification ledger — 2026-09-13
 
 The material below records the state and test results last entered on 13 September 2026. It remains useful as dated evidence, but must not be described as a fresh verification of the reviewed December revision.

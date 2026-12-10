@@ -42,6 +42,12 @@ Record the actual court directions and any official deadline with the court outc
 
 Use **Refresh records** after completing a linked task or approving a document. Evidence stays pending when a required link is missing or incomplete. If evidence is restricted, ask an authorized reviewer to check it. The completed evidence message covers the requirements entered under the recorded directions. The firm decides formal readiness and stage progression.
 
+## Upload and retrieve matter documents (verified locally)
+
+Open the matter and choose **Documents**. An authorized uploader can create a document record and attach its first file. If FirmOS reports that the record saved but the file upload failed, keep the saved record and use **Retry file upload**. If you already closed the page, reopen the existing record, check its versions, and attach the file there if needed.
+
+To add a revision, select the existing document and use **Upload a new version**. Use the **Version** selector and **Download selected version** to retrieve the exact copy you need. Each upload retains the previous versions. A saved upload records the file as received. The DOC-02 staff submission and decision workflow is still pending. Follow the firm's existing review process before relying on the version.
+
 ## Current CMS quick guide (source-backed controls; runtime acceptance pending)
 
 | Goal | Current navigation and action |
