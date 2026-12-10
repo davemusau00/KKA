@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DocumentPreviewModal } from '../common/DocumentPreviewModal';
+import { DocumentStudio } from '../documents/DocumentStudio';
+import { runtimeConfig } from '../../config/runtime';
 import { LegalDocument, Matter, Task, CalendarEvent, ExpenseRecord } from '../../types';
 
 // Workflows & Stage-specific Components
@@ -158,7 +160,7 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
     { id: 'handoffs', label: `Handoffs (${matterHandoffs.length})` },
     { id: 'tasks', label: `Tasks (${matterTasks.length})` },
     { id: 'calendar', label: `Court & Dates (${matterEvents.length})` },
-    { id: 'documents', label: `Documents (${matterDocs.length})` },
+    { id: 'documents', label: runtimeConfig.enableDemoMode ? `Documents (${matterDocs.length})` : 'Documents' },
     { id: 'comms', label: `Channel (${matterMessages.length})` },
     { id: 'parties', label: `Parties (${matterParties.length})` },
     { id: 'court', label: `Proceedings (${matterProceedings.length})` },
@@ -1132,7 +1134,10 @@ export const MatterDetailWorkspace: React.FC<Props> = ({ matter, onBack }) => {
         )}
 
         {/* TAB 5: DOCUMENTS & VERSIONS */}
-        {selectedMatterTab === 'documents' && (
+        {selectedMatterTab === 'documents' && !runtimeConfig.enableDemoMode && (
+          <DocumentStudio key={matter.id} matterScope={{ id: matter.id, internalReference: matter.internalReference }} />
+        )}
+        {selectedMatterTab === 'documents' && runtimeConfig.enableDemoMode && (
           <div className="space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wider">

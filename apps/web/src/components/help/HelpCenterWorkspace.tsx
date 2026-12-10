@@ -167,15 +167,15 @@ const manualChapters: ManualChapter[] = [
     who: 'Drafting Associates, Document Reviewers, and Partner Approvers.',
     needs: 'An authorized matter and an enabled document workflow for the requested upload, review, version, or approval.',
     steps: [
-      'Create or upload a document only through the available protected workflow and confirm the server accepted it.',
+      'Open Documents within the matter to create a private document record and upload its first file. Use the firm-wide Documents workspace for files across accessible matters.',
       'Request review only when the active document process offers that action.',
-      'Review the version history and comments available for this document.',
+      'Select a stored version to download its original bytes. Use Upload a new version to preserve earlier files.',
       'Approve or request changes only if you have the required permission and the server confirms the decision.',
       'Preserve approved versions; do not overwrite or treat a browser preview as an authoritative document.',
     ],
     saved: 'The authoritative document/version and review record, only where the controlled workflow is enabled and the server confirms the change.',
     evidence: 'A server-confirmed version history, authorized reviewer identity, and an authorized document retrieval result.',
-    pitfalls: 'Overwriting existing file versions instead of creating new version increment; filing unapproved draft versions in court.',
+    pitfalls: 'If the record exists after an interrupted upload, check its version list before retrying the file. Confirm approval before relying on a version for filing.',
     deepLink: '/documents',
   },
   {

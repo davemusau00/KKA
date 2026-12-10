@@ -49,11 +49,12 @@ export class DocumentsController {
     const changeSummary = typeof summaryField?.value === "string"
       ? summaryField.value
       : undefined;
-    return this.documents.uploadVersion(user.firmId, user.id, id, {
+    const { storagePath: _storagePath, ...version } = await this.documents.uploadVersion(user.firmId, user.id, id, {
       filename: part.filename,
       mimetype: part.mimetype,
       buffer
     }, changeSummary);
+    return version;
   }
 
   @Get("versions/:versionId/download")
@@ -61,14 +62,22 @@ export class DocumentsController {
   async download(
     @CurrentUser() user: RequestUser,
     @Param("versionId") versionId: string,
-    @Res({ passthrough: true }) reply: FastifyReply
+    @Res() reply: FastifyReply,
+    @Query("transfer") transfer?: string
   ) {
     const version = await this.documents.getVersionForDownload(user.firmId, versionId);
     await this.access.document(user, version.documentId);
     const stream = await this.documents.openAuthorizedVersionForDownload(user.firmId, user.id, version);
-    reply.header("Content-Type", version.mimeType);
+    // Browser fetch callers save the bytes under a locally selected filename.
+    // Serve those bytes as inert content even if the stored MIME type is active.
+    const fetchTransfer = transfer === "fetch";
+    reply.header("Content-Type", fetchTransfer ? "application/octet-stream" : version.mimeType);
     reply.header("Cache-Control", "no-store");
-    reply.header("Content-Disposition", `attachment; filename="${version.originalFilename.replace(/"/g, "")}"`);
+    if (!fetchTransfer) {
+      const filename = encodeURIComponent(version.originalFilename).replace(/['()*]/g, character =>
+        `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+      reply.header("Content-Disposition", `attachment; filename*=UTF-8''${filename}`);
+    }
     reply.header("X-Content-Type-Options", "nosniff");
     return reply.send(stream);
   }

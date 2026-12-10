@@ -1,25 +1,9 @@
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
 import { authenticateApiSession } from './fixtures/auth';
+import { syntheticPdf } from './fixtures/pdf';
 
 const apiBase = (process.env.TEST_API_URL || 'http://localhost:3015/api/v1').replace(/\/$/, '');
 const webBase = process.env.TEST_WEB_URL || 'http://localhost:5173';
-
-function syntheticPdf() {
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>',
-  ];
-  let pdf = '%PDF-1.4\n';
-  const offsets = objects.map((object, index) => {
-    const offset = pdf.length;
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
-    return String(offset).padStart(10, '0');
-  });
-  const xref = pdf.length;
-  pdf += `xref\n0 4\n0000000000 65535 f \n${offsets.map((offset) => `${offset} 00000 n \n`).join('')}trailer\n<< /Root 1 0 R /Size 4 >>\nstartxref\n${xref}\n%%EOF\n`;
-  return Buffer.from(pdf, 'ascii');
-}
 
 async function postJson(client: APIRequestContext, path: string, data: unknown) {
   const csrfResponse = await client.get(`${apiBase}/auth/csrf`, { timeout: 15_000 });
