@@ -2,6 +2,7 @@ export type WorkspaceRoute = {
   workspace: string;
   resourceType?: "client" | "task" | "document" | "proceeding" | "court_event" | "filing" | "service_record" | "project" | "meeting" | "knowledge_item" | "approval" | "intake";
   resourceId?: string;
+  documentVersionId?: string;
   matterId?: string;
   matterTab?: string;
 };
@@ -60,7 +61,11 @@ export function parseWorkspaceLocation(pathname: string, search = ""): Workspace
       approvals: "approvals", intakes: "matters",
       proceedings: "court", events: "court", filings: "court", service: "court", projects: "operations", meetings: "operations"
     };
-    return { workspace: workspaceByScope[scope], resourceType: resourceByScope[scope], resourceId };
+    const documentVersionId = scope === "documents" ? params.get("version") : null;
+    return {
+      workspace: workspaceByScope[scope], resourceType: resourceByScope[scope], resourceId,
+      ...(documentVersionId ? { documentVersionId } : {}),
+    };
   }
   return { workspace: WORKSPACE_BY_PATH[normalized] || "dashboard" };
 }
@@ -77,7 +82,10 @@ export function serializeWorkspaceRoute(route: WorkspaceRoute): string {
       proceeding: "/court/proceedings", court_event: "/court/events", filing: "/court/filings", service_record: "/court/service",
       project: "/operations/projects", meeting: "/operations/meetings"
     };
-    return `${resourcePaths[route.resourceType]}/${encodeURIComponent(route.resourceId)}`;
+    const path = `${resourcePaths[route.resourceType]}/${encodeURIComponent(route.resourceId)}`;
+    return route.resourceType === "document" && route.documentVersionId
+      ? `${path}?version=${encodeURIComponent(route.documentVersionId)}`
+      : path;
   }
   return WORKSPACE_PATHS[route.workspace] || "/";
 }

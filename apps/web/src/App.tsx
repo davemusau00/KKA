@@ -37,7 +37,7 @@ const MainWorkspaceRouter: React.FC = () => {
     effectivePermissions,
   } = useApp();
   const [routeReady, setRouteReady] = useState(false);
-  const [resourceRoute, setResourceRoute] = useState<Pick<WorkspaceRoute, 'workspace' | 'resourceType' | 'resourceId'> | null>(null);
+  const [resourceRoute, setResourceRoute] = useState<WorkspaceRoute | null>(null);
   const currentLocation = useRef('');
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -61,7 +61,7 @@ const MainWorkspaceRouter: React.FC = () => {
     setActiveWorkspace(route.workspace);
     setSelectedMatterId(route.matterId ?? null);
     setSelectedMatterTab(route.matterTab ?? 'overview');
-    setResourceRoute(route.resourceType && route.resourceId ? { workspace: route.workspace, resourceType: route.resourceType, resourceId: route.resourceId } : null);
+    setResourceRoute(route.resourceType && route.resourceId ? route : null);
     currentLocation.current = `${pathname}${search}`;
   }, [setActiveWorkspace, setSelectedMatterId, setSelectedMatterTab]);
 

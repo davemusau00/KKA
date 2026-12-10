@@ -170,6 +170,7 @@ const manualChapters: ManualChapter[] = [
       'Open Documents within the matter to create a private document record and upload its first file. Use the firm-wide Documents workspace for files across accessible matters.',
       'Request review only when the active document process offers that action.',
       'Select a stored version to download its original bytes. Use Upload a new version to preserve earlier files.',
+      'Select a draft version and choose an eligible reviewer. Reviewers can open the assigned version from Approvals and save their decision. Upload a new version when changes are requested.',
       'Approve or request changes only if you have the required permission and the server confirms the decision.',
       'Preserve approved versions; do not overwrite or treat a browser preview as an authoritative document.',
     ],

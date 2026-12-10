@@ -117,3 +117,65 @@ test('T-10 uploads and downloads immutable private versions from Matter Document
     await outside.dispose();
   }
 });
+
+test('DOC-02 an assigned reviewer decides the exact version after a newer upload', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await authenticateApiSession(page.request, apiBase, process.env.SEED_ADMIN_EMAIL || 'documents.admin@example.test');
+  const me = await (await page.request.get(`${apiBase}/auth/me`)).json() as { id: string; homeBranchId: string };
+  const title = `Version review ${Date.now()}`;
+  const client = await post(page.request, '/clients', { displayName: title });
+  expect(client.ok(), await client.text()).toBeTruthy();
+  const matter = await post(page.request, '/matters', {
+    clientId: (await client.json()).id, title, practiceArea: 'Civil Litigation', practiceCode: 'CIV',
+    matterType: 'Synthetic review acceptance', originatingBranchId: me.homeBranchId,
+    responsibleBranchId: me.homeBranchId, supervisingUserId: me.id,
+  });
+  expect(matter.ok(), await matter.text()).toBeTruthy();
+  const matterId = (await matter.json()).id as string;
+  await openDocuments(page, matterId);
+  const form = page.getByRole('form', { name: 'New document' });
+  await form.getByLabel('Title', { exact: true }).fill(title);
+  await form.getByLabel('Initial file (optional)').setInputFiles({ name: 'v1.pdf', mimeType: 'application/pdf', buffer: syntheticPdf(200) });
+  await form.getByRole('button', { name: 'Create document' }).click();
+  await expect(page.getByText('Document and first version saved.')).toBeVisible();
+
+  const reviewerContext = await browser.newContext();
+  try {
+    await authenticateApiSession(reviewerContext.request, apiBase, 'documents.advocate@example.test');
+    const reviewer = await (await reviewerContext.request.get(`${apiBase}/auth/me`)).json() as { id: string };
+    const submitterReview = page.getByRole('region', { name: 'Version review', exact: true });
+    const reviewers = submitterReview.getByRole('combobox', { name: 'Reviewer', exact: true });
+    await reviewers.selectOption(reviewer.id);
+    await expect(reviewers.locator(`option[value="${me.id}"]`)).toHaveCount(0);
+    await submitterReview.getByLabel('Review note (optional)').fill('Check the first draft.');
+    await submitterReview.getByRole('button', { name: 'Submit version for review' }).click();
+    await expect(submitterReview.getByText('Awaiting assigned reviewer')).toBeVisible();
+    await page.getByLabel('Upload a new version').setInputFiles({ name: 'v2.pdf', mimeType: 'application/pdf', buffer: syntheticPdf(204) });
+    await expect(submitterReview.getByRole('heading', { name: 'Review version 2' })).toBeVisible();
+
+    const reviewerPage = await reviewerContext.newPage();
+    await reviewerPage.goto(`${webBase}/approvals`);
+    const queue = reviewerPage.getByRole('region', { name: 'Assigned document reviews' });
+    const assignment = queue.getByRole('article').filter({ hasText: title });
+    await assignment.getByRole('link', { name: 'Open version 1' }).click();
+    const review = reviewerPage.getByRole('region', { name: 'Version review', exact: true });
+    await expect(review.getByRole('heading', { name: 'Review version 1' })).toBeVisible();
+    await expect(review.getByText('Check the first draft.')).toBeVisible();
+    await review.getByLabel('Review decision').selectOption('CHANGES_REQUESTED');
+    await expect(review.getByRole('button', { name: 'Save review decision' })).toBeDisabled();
+    await review.getByLabel('Reason for decision').fill('Update the notice date.');
+    await review.getByRole('button', { name: 'Save review decision' }).click();
+    await expect(review.getByText('Changes requested', { exact: true })).toBeVisible();
+    await reviewerPage.reload();
+    await expect(review.getByText('Update the notice date.')).toBeVisible();
+
+    const versions = reviewerPage.getByRole('combobox', { name: 'Version', exact: true });
+    await expect(versions.locator('option').filter({ hasText: 'v2' })).toContainText('DRAFT');
+    await reviewerPage.goto(`${webBase}/approvals`);
+    await expect(queue.getByRole('button', { name: 'Refresh reviews' })).toBeVisible();
+    await expect(queue.getByText('Loading assigned reviews…')).toHaveCount(0);
+    await expect(assignment).toHaveCount(0);
+  } finally {
+    await reviewerContext.close();
+  }
+});

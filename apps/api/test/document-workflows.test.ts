@@ -49,6 +49,60 @@ before(async()=>{
 });
 after(async()=>db.$disconnect());
 
+test('document review enforces scope, exact versions, and one audited decision under replay', async () => {
+  const advocateCookie = await login('documents.advocate@example.test');
+  const { id } = await ok<{ id: string }>('/documents', {
+    matterId: 'doc-demo-matter', title: 'Synthetic version review ' + randomUUID(),
+    documentType: 'Letter', category: 'Test', confidentialityLevel: 'STANDARD',
+  });
+  const review = '/documents/' + id + '/review';
+  const decide = '/documents/' + id + '/review-decision';
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const bytes = Buffer.from(await pdf.save());
+  const v1 = await ok<{ id: string }>('/documents/' + id + '/versions', upload(bytes, 'application/pdf', 'v1.pdf'));
+  const reviewers = '/documents/' + id + '/versions/' + v1.id + '/reviewers';
+  const input = { versionId: v1.id, reviewerId: advocateId, comment: 'Please review the first version.' };
+  await db.document.update({ where: { id }, data: { confidentialityLevel: 'PARTNER_ONLY' } });
+  const partnerOnly = await ok<{ id: string }[]>(reviewers);
+  assert.ok(partnerOnly.every(row => row.id !== advocateId && row.id !== adminId));
+  assert.equal((await request(review, input)).status, 400);
+  await db.document.update({ where: { id }, data: { confidentialityLevel: 'STANDARD' } });
+  assert.equal((await request(review, { ...input, reviewerId: adminId }, 'POST', limitedCookie)).status, 400);
+  assert.equal((await request(review, { ...input, reviewerId: 'doc-test-outsider' })).status, 400);
+  assert.equal((await request(review, input, 'POST', outsiderCookie)).status, 404);
+  const results = await Promise.all([request(review, input), request(review, input)]);
+  assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
+  const stored = await results.find(result => result.ok)!.json() as { id: string; versionId: string };
+  assert.equal(stored.versionId, v1.id);
+
+  const v2 = await ok<{ id: string }>('/documents/' + id + '/versions', upload(bytes, 'application/pdf', 'v2.pdf'));
+  const assigned = '/documents/reviews/assigned';
+  assert.ok((await ok<{ id: string }[]>(assigned, undefined, 'GET', advocateCookie)).some(row => row.id === stored.id));
+  assert.ok((await ok<{ id: string }[]>(assigned, undefined, 'GET', approverCookie)).every(row => row.id !== stored.id));
+  await db.document.update({ where: { id }, data: { confidentialityLevel: 'PARTNER_ONLY' } });
+  assert.ok((await ok<{ id: string }[]>(assigned, undefined, 'GET', advocateCookie)).every(row => row.id !== stored.id));
+
+  const decision = { versionId: v1.id, reviewId: stored.id, decision: 'APPROVED' };
+  assert.equal((await request(decide, decision, 'POST', advocateCookie)).status, 403);
+  await db.document.update({ where: { id }, data: { confidentialityLevel: 'STANDARD' } });
+  assert.equal((await request(decide, decision, 'POST', limitedCookie)).status, 403);
+  assert.equal((await request(decide, decision, 'POST', approverCookie)).status, 404);
+  assert.equal((await request(decide, { ...decision, versionId: v2.id }, 'POST', advocateCookie)).status, 404);
+  assert.equal((await request(decide, { ...decision, decision: 'CHANGES_REQUESTED' }, 'POST', advocateCookie)).status, 400);
+  const decisions = await Promise.all([
+    request(decide, decision, 'POST', advocateCookie), request(decide, decision, 'POST', advocateCookie),
+  ]);
+  assert.deepEqual(decisions.map(result => result.status).sort(), [201, 409]);
+  assert.equal((await db.documentVersion.findUniqueOrThrow({ where: { id: v1.id } })).status, 'APPROVED');
+  assert.equal((await db.documentVersion.findUniqueOrThrow({ where: { id: v2.id } })).status, 'DRAFT');
+  assert.equal((await db.document.findUniqueOrThrow({ where: { id } })).currentVersionId, v2.id);
+  assert.equal(await db.documentReview.count({ where: { versionId: v1.id } }), 1);
+  assert.equal(await db.auditEvent.count({ where: { entityId: id, action: 'document.review_requested' } }), 1);
+  assert.equal(await db.auditEvent.count({ where: { entityId: id, action: 'document.review_approved' } }), 1);
+  assert.ok((await ok<{ id: string }[]>(assigned, undefined, 'GET', advocateCookie)).every(row => row.id !== stored.id));
+});
+
 test('firm profile rejects unauthorized reads and writes; concurrent edits have one audited winner', async () => {
   assert.equal((await request('/organization/profile',undefined,'GET',limitedCookie)).status,403);
   const original = await ok<OrganizationProfile>('/organization/profile');

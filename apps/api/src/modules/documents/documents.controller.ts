@@ -3,7 +3,7 @@ import {
   Body, Controller, Get, Param, Post, Query, Req, Res, BadRequestException
 } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { CreateDocumentSchema } from "@kka/contracts";
+import { CreateDocumentSchema, DecideDocumentReviewSchema, SubmitDocumentReviewSchema } from "@kka/contracts";
 import { z } from "zod";
 import { CurrentUser, RequirePermissions } from "../../platform/auth/decorators";
 import type { RequestUser } from "../../platform/auth/auth.types";
@@ -16,8 +16,8 @@ export class DocumentsController {
 
   @Get()
   @RequirePermissions("document.view")
-  async list(@CurrentUser() user: RequestUser, @Query("matterId") matterId?: string, @Query("q") q?: string) {
-    const rows = await this.documents.list(user.firmId, matterId, q);
+  async list(@CurrentUser() user: RequestUser, @Query("matterId") matterId?: string, @Query("q") q?: string, @Query("documentId") documentId?: string) {
+    const rows = await this.documents.list(user.firmId, matterId, q, documentId);
     const visible = [];
     for (const row of rows) { try { await this.access.document(user, row.id); visible.push(row); } catch { /* Omit documents outside this user's access. */ } }
     return visible.map(row => ({ ...row, versions: row.versions.map(({storagePath, ...version}) => version), currentVersion: row.currentVersion ? (({storagePath, ...v})=>v)(row.currentVersion) : null }));
@@ -82,23 +82,33 @@ export class DocumentsController {
     return reply.send(stream);
   }
 
-  @Post(":id/review")
-  @RequirePermissions("document.review_submit")
-  async review(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
-    const input = z.object({ reviewerId: z.string(), comment: z.string().optional() }).parse(body);
+  @Get("reviews/assigned")
+  @RequirePermissions("document.view", "document.approve")
+  assignedReviews(@CurrentUser() user: RequestUser) {
+    return this.documents.assignedReviews(user);
+  }
+
+  @Get(":id/versions/:versionId/reviewers")
+  @RequirePermissions("document.view", "document.review_submit")
+  async reviewers(@CurrentUser() user: RequestUser, @Param("id") id: string, @Param("versionId") versionId: string) {
     await this.access.document(user, id);
-    return this.documents.submitForReview(user.firmId, user.id, id, input.reviewerId, input.comment);
+    return this.documents.listReviewers(user, id, versionId);
+  }
+
+  @Post(":id/review")
+  @RequirePermissions("document.view", "document.review_submit")
+  async review(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
+    const input = SubmitDocumentReviewSchema.parse(body);
+    await this.access.document(user, id);
+    return this.documents.submitForReview(user, id, input.reviewerId, input.versionId, input.comment);
   }
 
   @Post(":id/review-decision")
-  @RequirePermissions("document.approve")
+  @RequirePermissions("document.view", "document.approve")
   async decision(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
-    const input = z.object({
-      decision: z.enum(["APPROVED", "REJECTED", "CHANGES_REQUESTED"]),
-      comment: z.string().optional()
-    }).parse(body);
+    const input = DecideDocumentReviewSchema.parse(body);
     await this.access.document(user, id);
-    return this.documents.decideReview(user.firmId, user.id, id, input.decision, input.comment);
+    return this.documents.decideReview(user, id, input.decision, input.versionId, input.reviewId, input.comment);
   }
 
   @Post(":id/filed")

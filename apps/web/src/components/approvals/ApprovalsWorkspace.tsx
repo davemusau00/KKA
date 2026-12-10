@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -21,6 +21,10 @@ import {
   Archive,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import type { AssignedDocumentReview } from '@contracts/document-workflows';
+import { runtimeConfig } from '../../config/runtime';
+import { apiClient } from '../../lib/api/client';
+import { serializeWorkspaceRoute } from '../../lib/routing/workspaceRoutes';
 import { ExpenseRecord, LegalDocument, StageHandoff } from '../../types';
 
 type ApprovalTab = 'all' | 'finance' | 'documents' | 'settlements' | 'handoffs' | 'closures';
@@ -43,6 +47,7 @@ export const ApprovalsWorkspace: React.FC = () => {
     matters,
     users,
     currentUser,
+    effectivePermissions,
     setSelectedMatterId,
     setActiveWorkspace,
   } = useApp();
@@ -56,11 +61,28 @@ export const ApprovalsWorkspace: React.FC = () => {
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [acknowledgingHandoffId, setAcknowledgingHandoffId] = useState<string | null>(null);
 
+  const demo = runtimeConfig.enableDemoMode;
+  const canReviewDocuments = !demo && effectivePermissions.has('document.view') && effectivePermissions.has('document.approve');
+  const [assignedReviews, setAssignedReviews] = useState<AssignedDocumentReview[] | null>(null);
+  const [reviewsError, setReviewsError] = useState('');
+  const [reviewsRefresh, setReviewsRefresh] = useState(0);
+
+  useEffect(() => {
+    if (!canReviewDocuments) return;
+    const controller = new AbortController();
+    setReviewsError('');
+    setAssignedReviews(null);
+    apiClient.get<AssignedDocumentReview[]>('/documents/reviews/assigned', { signal: controller.signal })
+      .then(rows => { if (!controller.signal.aborted) setAssignedReviews(rows); })
+      .catch(error => { if (!controller.signal.aborted) setReviewsError(error.message); });
+    return () => controller.abort();
+  }, [canReviewDocuments, currentUser.id, reviewsRefresh]);
+
   // Pending items computation
   const pendingExpenses = expenses.filter((e) => e.status === 'submitted');
   
   const pendingDocs: { doc: LegalDocument; version: any }[] = [];
-  documents.forEach((doc) => {
+  if (demo) documents.forEach((doc) => {
     doc.versions.forEach((v) => {
       if (v.status === 'in_review') {
         pendingDocs.push({ doc, version: v });
@@ -81,9 +103,13 @@ export const ApprovalsWorkspace: React.FC = () => {
       audit: closureAudits[m.id],
     }));
 
+  const documentReviewCount = demo ? pendingDocs.length : assignedReviews?.length;
+  const matchingReviews = assignedReviews?.filter(review =>
+    [review.title, review.matterReference].join(' ').toLowerCase().includes(searchQuery.trim().toLowerCase()),
+  );
   const totalPendingCount =
     pendingExpenses.length +
-    pendingDocs.length +
+    (documentReviewCount ?? 0) +
     pendingSettlements.length +
     pendingHandoffs.length +
     pendingClosures.length;
@@ -137,7 +163,7 @@ export const ApprovalsWorkspace: React.FC = () => {
         <div className="flex items-center gap-2">
           <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5" />
-            {totalPendingCount} Action Items Required
+            {canReviewDocuments && documentReviewCount === undefined ? "Document review count unavailable" : totalPendingCount + " Action Items Required"}
           </span>
         </div>
       </div>
@@ -174,8 +200,8 @@ export const ApprovalsWorkspace: React.FC = () => {
             <span className="text-xs text-slate-400 font-medium">Document Reviews</span>
             <FileText className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="mt-2 text-xl font-bold text-slate-100">{pendingDocs.length}</div>
-          <div className="text-[11px] text-blue-400 mt-0.5">Pleadings awaiting signoff</div>
+          <div className="mt-2 text-xl font-bold text-slate-100">{documentReviewCount ?? "—"}</div>
+          <div className="text-[11px] text-blue-400 mt-0.5">Versions awaiting review</div>
         </div>
 
         <div
@@ -233,7 +259,7 @@ export const ApprovalsWorkspace: React.FC = () => {
           {[
             { id: 'all', label: 'All Items', count: totalPendingCount },
             { id: 'finance', label: 'Disbursements & Fees', count: pendingExpenses.length },
-            { id: 'documents', label: 'Pleadings & Verifications', count: pendingDocs.length },
+            { id: 'documents', label: 'Document Reviews', count: documentReviewCount ?? 0 },
             { id: 'settlements', label: 'Settlement Offers', count: pendingSettlements.length },
             { id: 'handoffs', label: 'Matter Handoffs', count: pendingHandoffs.length },
             { id: 'closures', label: 'File Closures', count: pendingClosures.length },
@@ -355,6 +381,29 @@ export const ApprovalsWorkspace: React.FC = () => {
         )}
 
         {/* ─── 2. DOCUMENT REVIEWS ─── */}
+        {canReviewDocuments && (activeTab === 'all' || activeTab === 'documents') && (
+          <section aria-label="Assigned document reviews" className="admin-card space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">Assigned document reviews</h2>
+              <button type="button" className="admin-btn-secondary" onClick={() => setReviewsRefresh(value => value + 1)}>Refresh reviews</button>
+            </div>
+            {reviewsError && <p role="alert">Could not load assigned reviews. {reviewsError}</p>}
+            {!assignedReviews && !reviewsError && <p role="status">Loading assigned reviews…</p>}
+            {assignedReviews?.length === 0 && <p>No document reviews are assigned to you.</p>}
+            {assignedReviews?.length && !matchingReviews?.length ? <p>No assigned reviews match your search.</p> : null}
+            {matchingReviews?.map(review => (
+              <article key={review.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-500/20 pb-3">
+                <div className="min-w-0 break-words">
+                  <h3 className="font-medium">{review.title}</h3>
+                  <p className="text-sm">{review.matterReference} · Version {review.versionNumber}</p>
+                </div>
+                <a className="admin-btn-secondary" href={serializeWorkspaceRoute({
+                  workspace: 'documents', resourceType: 'document', resourceId: review.documentId, documentVersionId: review.versionId,
+                })}>Open version {review.versionNumber}</a>
+              </article>
+            ))}
+          </section>
+        )}
         {(activeTab === 'all' || activeTab === 'documents') && pendingDocs.length > 0 && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -684,7 +733,7 @@ export const ApprovalsWorkspace: React.FC = () => {
         )}
 
         {/* Empty state */}
-        {totalPendingCount === 0 && (
+        {totalPendingCount === 0 && (!canReviewDocuments || assignedReviews !== null) && (
           <div className="py-16 text-center border border-dashed border-slate-800 rounded-3xl bg-slate-900/40">
             <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
             <h3 className="text-base font-bold text-slate-200">Approvals Inbox is Clear</h3>

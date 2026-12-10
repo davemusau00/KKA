@@ -55,6 +55,7 @@ test("authorized storage opening records a document download audit event", async
     {} as never,
     { openDocument: async () => "stream" } as never,
     { record: async (event: unknown) => { audits.push(event); } } as never,
+    {} as never,
     {} as never
   );
 
