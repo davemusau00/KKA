@@ -26,8 +26,10 @@ import {
 import { useApp } from '../../context/AppContext';
 import { CalendarEvent, CourtFilingPackage, ServiceQueueItem } from '../../types';
 import { parseWorkspaceLocation, navigateToResource } from '../../lib/routing/workspaceRoutes';
+import { runtimeConfig } from '../../config/runtime';
+import { ConnectedCourtOperationsWorkspace } from './ConnectedCourtOperationsWorkspace';
 
-type CourtView = 'diary' | 'filing_queue' | 'service_queue' | 'outcomes' | 'new';
+type CourtView = 'diary' | 'filing_queue' | 'service_queue' | 'evidence' | 'outcomes' | 'new';
 
 const COURT_STATUS_COLOR: Record<string, string> = {
   scheduled: 'bg-blue-950 text-blue-300 border-blue-800',
@@ -96,11 +98,11 @@ export const CourtOperationsWorkspace: React.FC = () => {
         const ev = calendarEvents.find((e) => e.id === route.resourceId);
         if (ev) setSelectedEvent(ev);
       } else if (route.resourceType === 'filing' && route.resourceId) {
-        setView('filing_queue');
+        setView(runtimeConfig.enableDemoMode ? 'filing_queue' : 'evidence');
         const f = courtFilingPackages.find((fp) => fp.id === route.resourceId);
         if (f) setSelectedFilingToUpdate(f);
       } else if (route.resourceType === 'service_record' && route.resourceId) {
-        setView('service_queue');
+        setView(runtimeConfig.enableDemoMode ? 'service_queue' : 'evidence');
         const s = serviceQueue.find((sq) => sq.id === route.resourceId);
         if (s) setSelectedServiceToUpdate(s);
       } else if (route.resourceType === 'proceeding' && route.resourceId) {
@@ -317,8 +319,10 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
   const tabs: { id: CourtView; label: string; badge?: number; badgeColor?: string }[] = [
     { id: 'diary', label: 'Court Diary', badge: upcomingCount },
-    { id: 'filing_queue', label: 'E-Filing CTS Queue', badge: activeFilingsCount, badgeColor: 'bg-blue-600' },
-    { id: 'service_queue', label: 'Summons & Service', badge: activeServiceCount, badgeColor: 'bg-purple-600' },
+    ...(runtimeConfig.enableDemoMode ? [
+      { id: 'filing_queue' as const, label: 'E-Filing CTS Queue', badge: activeFilingsCount, badgeColor: 'bg-blue-600' },
+      { id: 'service_queue' as const, label: 'Summons & Service', badge: activeServiceCount, badgeColor: 'bg-purple-600' },
+    ] : hasUserPermission('court.view') ? [{ id: 'evidence' as const, label: 'Filing and service' }] : []),
     { id: 'outcomes', label: 'Pending Outcomes', badge: pendingOutcomeCount, badgeColor: 'bg-amber-600' },
     { id: 'new', label: '+ Diarize Hearing' },
   ];
@@ -349,7 +353,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
               { label: 'Pending Filings', value: activeFilingsCount, color: 'text-purple-400' },
               { label: 'In Service', value: activeServiceCount, color: 'text-emerald-400' },
               { label: 'Need Outcome', value: pendingOutcomeCount, color: 'text-rose-400' },
-            ].map((stat) => (
+            ].filter((stat) => runtimeConfig.enableDemoMode || !['Pending Filings', 'In Service'].includes(stat.label)).map((stat) => (
               <div key={stat.label} className="px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/80 text-center min-w-[70px]">
                 <div className={`text-base font-black font-mono ${stat.color}`}>{stat.value}</div>
                 <div className="text-[9px] uppercase text-slate-400 font-mono tracking-tight">{stat.label}</div>
@@ -385,6 +389,7 @@ export const CourtOperationsWorkspace: React.FC = () => {
 
       {/* Main Workspace Body */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        {view === 'evidence' && !runtimeConfig.enableDemoMode && hasUserPermission('court.view') && <ConnectedCourtOperationsWorkspace />}
         {outcomeNotice && (
           <div role="status" className={`max-w-7xl mx-auto mb-4 rounded-xl border p-3 text-xs ${calendarSyncPending ? 'border-amber-700 bg-amber-950/30 text-amber-200' : 'border-emerald-800 bg-emerald-950/30 text-emerald-200'}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">

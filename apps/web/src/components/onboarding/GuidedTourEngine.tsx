@@ -142,15 +142,15 @@ export const TOUR_TRACKS: Record<TourTrackKey, TourStep[]> = {
     {
       targetSelector: '[data-tour="nav-court"]',
       badge: 'Filing Records',
-      title: 'Court Filing Evidence (when available)',
-      description: 'Manage authorized filing records. Record a CTS submission, barcode, or filed outcome only after it is confirmed by a configured provider or documented manual process.',
+      title: 'Court Filing Evidence',
+      description: 'Open Filing and service. Prepare a package from an approved version and record the actual registry reference after submission. Attach the stored receipt or rejection version when the registry responds.',
       workspace: 'court',
     },
     {
       targetSelector: '[data-tour="nav-court"]',
       badge: 'Process Service',
-      title: 'Process Service Queue & Returns',
-      description: 'Record service attempts only through the enabled workflow. Mark service complete, returned, or evaded only after the server confirms the evidence and status.',
+      title: 'Service Requirements and Attempts',
+      description: 'Record each service attempt. Attach the exact affidavit version to record effected service, then record its registry filing reference when available.',
       workspace: 'court',
     },
     {

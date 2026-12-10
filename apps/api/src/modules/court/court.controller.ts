@@ -4,6 +4,9 @@ import { CurrentUser, RequirePermissions } from "../../platform/auth/decorators"
 import type { RequestUser } from "../../platform/auth/auth.types";
 import { CourtService } from "./court.service";
 
+const evidenceId = z.string().trim().min(1).max(200);
+const registryReference = z.string().trim().min(2).max(200);
+
 const filingDraft = z.object({
   matterId: z.string(), proceedingId: z.string().optional(), courtStation: z.string().min(2), division: z.string().optional(), caseType: z.string().optional(),
   plaintiff: z.string().optional(), defendants: z.array(z.unknown()).optional(), courtAssessmentAmount: z.number().nonnegative().optional(), feeRequisitionApproved: z.boolean().optional(),
@@ -28,6 +31,18 @@ export class CourtController {
     return this.court.proceedings(user, matterId);
   }
 
+  @Get("filings")
+  @RequirePermissions("court.view")
+  filings(@CurrentUser() user: RequestUser, @Query("matterId") matterId?: string) {
+    return this.court.listFilings(user, matterId);
+  }
+
+  @Get("service")
+  @RequirePermissions("court.view")
+  serviceRecords(@CurrentUser() user: RequestUser, @Query("matterId") matterId?: string) {
+    return this.court.listServiceRecords(user, matterId);
+  }
+
   @Post("proceedings")
   @RequirePermissions("court.proceeding_manage")
   proceeding(@CurrentUser() user: RequestUser, @Body() body: unknown) {
@@ -46,25 +61,25 @@ export class CourtController {
   @RequirePermissions("court.filing_manage")
   transitionFiling(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
     return this.court.transitionFiling(user, id, z.discriminatedUnion("action", [
-      z.object({ action: z.literal("SUBMIT"), submittedAt: z.string().datetime(), filingReference: z.string().min(2) }),
-      z.object({ action: z.literal("ACCEPT"), acceptedAt: z.string().datetime(), courtReceiptDocumentId: z.string() }),
-      z.object({ action: z.literal("REJECT"), rejectedAt: z.string().datetime(), reason: z.string().min(2).max(3000) })
+      z.object({ action: z.literal("SUBMIT"), submittedAt: z.string().datetime(), filingReference: registryReference }),
+      z.object({ action: z.literal("ACCEPT"), acceptedAt: z.string().datetime(), courtReceiptDocumentId: evidenceId, courtReceiptDocumentVersionId: evidenceId }),
+      z.object({ action: z.literal("REJECT"), rejectedAt: z.string().datetime(), reason: z.string().trim().min(2).max(3000), rejectionDocumentId: evidenceId, rejectionDocumentVersionId: evidenceId })
     ]).parse(body));
   }
 
   @Post("service")
   @RequirePermissions("court.service_manage")
   service(@CurrentUser() user: RequestUser, @Body() body: unknown) {
-    return this.court.createServiceRecord(user, z.object({ matterId: z.string(), proceedingId: z.string().optional(), documentId: z.string().optional(), partyName: z.string().min(2), partyAddress: z.string().optional(), partyContact: z.string().optional(), processServerName: z.string().optional(), assignedDate: z.string().datetime().optional(), dueDate: z.string().datetime().optional(), serviceMethod: z.string().min(2).optional(), notes: z.string().optional() }).parse(body));
+    return this.court.createServiceRecord(user, z.object({ matterId: z.string(), proceedingId: z.string().optional(), documentId: z.string().min(1), documentVersionId: z.string().min(1), partyName: z.string().min(2), partyAddress: z.string().optional(), partyContact: z.string().optional(), processServerName: z.string().optional(), assignedDate: z.string().datetime().optional(), dueDate: z.string().datetime().optional(), serviceMethod: z.string().min(2).optional(), notes: z.string().optional() }).parse(body));
   }
 
   @Post("service/:id/attempts")
   @RequirePermissions("court.service_manage")
   attempt(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) {
-    return this.court.addServiceAttempt(user, id, z.object({ attemptedAt: z.string().datetime(), outcome: z.string().min(2), serviceAddress: z.string().optional(), affidavitDocumentId: z.string().optional(), substituteServiceOrderDocumentId: z.string().optional(), returnedService: z.boolean().default(false), failureReason: z.string().optional(), nextAction: z.string().optional(), nextDeadlineId: z.string().optional(), notes: z.string().optional(), served: z.boolean().default(false) }).parse(body));
+    return this.court.addServiceAttempt(user, id, z.object({ idempotencyKey: z.string().min(16).max(100), attemptedAt: z.string().datetime(), outcome: z.string().min(2).max(500), serviceAddress: z.string().max(1000).optional(), affidavitDocumentId: z.string().optional(), affidavitDocumentVersionId: z.string().optional(), substituteServiceOrderDocumentId: z.string().optional(), substituteServiceOrderDocumentVersionId: z.string().optional(), returnedService: z.boolean().default(false), failureReason: z.string().max(2000).optional(), nextAction: z.string().max(2000).optional(), nextDeadlineId: z.string().optional(), notes: z.string().max(5000).optional(), served: z.boolean().default(false) }).parse(body));
   }
 
   @Post("service/:id/affidavit-filed")
   @RequirePermissions("court.service_manage")
-  affidavit(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) { return this.court.fileAffidavit(user, id, z.object({ affidavitDocumentId: z.string() }).parse(body).affidavitDocumentId); }
+  affidavit(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() body: unknown) { return this.court.fileAffidavit(user, id, z.object({ affidavitDocumentId: evidenceId, affidavitDocumentVersionId: evidenceId, filingReference: registryReference, filedAt: z.string().datetime() }).parse(body)); }
 }

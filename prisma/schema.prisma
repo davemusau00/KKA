@@ -1332,38 +1332,41 @@ model CourtProceeding {
 }
 
 model CourtFilingPackage {
-  id                     String    @id @default(cuid())
-  matterId               String
-  proceedingId           String?
-  courtStation           String
-  division               String?
-  caseType               String?
-  plaintiff              String?
-  defendants             Json?
-  courtAssessmentAmount  Decimal?  @db.Decimal(18, 2)
-  feeRequisitionApproved Boolean   @default(false)
-  documentId             String?
-  documentVersionId      String?
-  filingMethod           String?
-  courtReceiptDocumentId String?
-  receiptDocumentId      String?
-  receiptNumber          String?
-  paymentReceiptId       String?
-  ctsReference           String?
-  filingReference        String?
-  courtCaseNumber        String?
-  status                 String    @default("READY_TO_FILE")
-  assignedClerkId        String?
-  submittedAt            DateTime?
-  submittedById          String?
-  acceptedAt             DateTime?
-  verifiedById           String?
-  verifiedAt             DateTime?
-  rejectedAt             DateTime?
-  rejectionReason        String?
-  failureReason          String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  id                            String    @id @default(cuid())
+  matterId                      String
+  proceedingId                  String?
+  courtStation                  String
+  division                      String?
+  caseType                      String?
+  plaintiff                     String?
+  defendants                    Json?
+  courtAssessmentAmount         Decimal?  @db.Decimal(18, 2)
+  feeRequisitionApproved        Boolean   @default(false)
+  documentId                    String?
+  documentVersionId             String?
+  filingMethod                  String?
+  courtReceiptDocumentId        String?
+  courtReceiptDocumentVersionId String?
+  receiptDocumentId             String?
+  rejectionDocumentId           String?
+  rejectionDocumentVersionId    String?
+  receiptNumber                 String?
+  paymentReceiptId              String?
+  ctsReference                  String?
+  filingReference               String?
+  courtCaseNumber               String?
+  status                        String    @default("READY_TO_FILE")
+  assignedClerkId               String?
+  submittedAt                   DateTime?
+  submittedById                 String?
+  acceptedAt                    DateTime?
+  verifiedById                  String?
+  verifiedAt                    DateTime?
+  rejectedAt                    DateTime?
+  rejectionReason               String?
+  failureReason                 String?
+  createdAt                     DateTime  @default(now())
+  updatedAt                     DateTime  @updatedAt
 
   proceeding CourtProceeding? @relation(fields: [proceedingId], references: [id], onDelete: SetNull)
 
@@ -1371,28 +1374,34 @@ model CourtFilingPackage {
 }
 
 model ServiceRecord {
-  id                               String    @id @default(cuid())
-  matterId                         String
-  proceedingId                     String?
-  documentId                       String?
-  partyName                        String
-  partyAddress                     String?
-  partyContact                     String?
-  processServerName                String?
-  assignedDate                     DateTime?
-  dueDate                          DateTime?
-  serviceDate                      DateTime?
-  serviceMethod                    String?
-  affidavitDocumentId              String?
-  affidavitStatus                  String    @default("AWAITED")
-  substituteServiceOrderDocumentId String?
-  returnedService                  Boolean   @default(false)
-  nextAction                       String?
-  nextDeadlineId                   String?
-  status                           String    @default("REQUESTED")
-  notes                            String?
-  createdAt                        DateTime  @default(now())
-  updatedAt                        DateTime  @updatedAt
+  id                                      String    @id @default(cuid())
+  matterId                                String
+  proceedingId                            String?
+  documentId                              String?
+  documentVersionId                       String?
+  partyName                               String
+  partyAddress                            String?
+  partyContact                            String?
+  processServerName                       String?
+  assignedDate                            DateTime?
+  dueDate                                 DateTime?
+  serviceDate                             DateTime?
+  serviceMethod                           String?
+  affidavitDocumentId                     String?
+  affidavitDocumentVersionId              String?
+  affidavitFiledAt                        DateTime?
+  affidavitFilingReference                String?
+  affidavitFiledById                      String?
+  affidavitStatus                         String    @default("AWAITED")
+  substituteServiceOrderDocumentId        String?
+  substituteServiceOrderDocumentVersionId String?
+  returnedService                         Boolean   @default(false)
+  nextAction                              String?
+  nextDeadlineId                          String?
+  status                                  String    @default("REQUESTED")
+  notes                                   String?
+  createdAt                               DateTime  @default(now())
+  updatedAt                               DateTime  @updatedAt
 
   proceeding CourtProceeding? @relation(fields: [proceedingId], references: [id], onDelete: SetNull)
   attempts   ServiceAttempt[]
@@ -1401,20 +1410,25 @@ model ServiceRecord {
 }
 
 model ServiceAttempt {
-  id                  String   @id @default(cuid())
-  serviceRecordId     String
-  attemptNo           Int
-  attemptedAt         DateTime
-  outcome             String
-  serviceAddress      String?
-  affidavitDocumentId String?
-  returnedService     Boolean  @default(false)
-  failureReason       String?
-  notes               String?
+  id                                      String   @id @default(cuid())
+  serviceRecordId                         String
+  attemptNo                               Int
+  attemptedAt                             DateTime
+  outcome                                 String
+  serviceAddress                          String?
+  affidavitDocumentId                     String?
+  affidavitDocumentVersionId              String?
+  substituteServiceOrderDocumentId        String?
+  substituteServiceOrderDocumentVersionId String?
+  returnedService                         Boolean  @default(false)
+  failureReason                           String?
+  notes                                   String?
+  idempotencyKey                          String?
 
   serviceRecord ServiceRecord @relation(fields: [serviceRecordId], references: [id], onDelete: Cascade)
 
   @@unique([serviceRecordId, attemptNo])
+  @@unique([serviceRecordId, idempotencyKey])
 }
 
 model Document {

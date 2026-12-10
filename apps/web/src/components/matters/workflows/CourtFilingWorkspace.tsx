@@ -16,12 +16,20 @@ import {
 import { runtimeConfig } from '../../../config/runtime';
 import { useApp } from '../../../context/AppContext';
 import { CourtFilingPackage, Matter } from '../../../types';
+import { ConnectedCourtOperationsWorkspace } from '../../court/ConnectedCourtOperationsWorkspace';
 
 interface CourtFilingWorkspaceProps {
   matter: Matter;
 }
 
 export const CourtFilingWorkspace: React.FC<CourtFilingWorkspaceProps> = ({ matter }) => {
+  const { hasUserPermission } = useApp();
+  if (runtimeConfig.enableDemoMode) return <DemoCourtFilingWorkspace key={matter.id} matter={matter} />;
+  if (!hasUserPermission('court.view')) return <p role="status">You do not have access to court filing records.</p>;
+  return <ConnectedCourtOperationsWorkspace key={matter.id} fixedMatterId={matter.id} section="filing" />;
+};
+
+const DemoCourtFilingWorkspace: React.FC<CourtFilingWorkspaceProps> = ({ matter }) => {
   const { courtFilingPackages, createCourtFilingPackage, updateCourtFilingPackage, users } = useApp();
 
   const existingFiling = courtFilingPackages.find((f) => f.matterId === matter.id);

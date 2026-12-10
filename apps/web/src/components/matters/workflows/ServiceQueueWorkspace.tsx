@@ -15,12 +15,20 @@ import {
 import { runtimeConfig } from '../../../config/runtime';
 import { useApp } from '../../../context/AppContext';
 import { ServiceQueueItem, Matter } from '../../../types';
+import { ConnectedCourtOperationsWorkspace } from '../../court/ConnectedCourtOperationsWorkspace';
 
 interface ServiceQueueWorkspaceProps {
   matter: Matter;
 }
 
 export const ServiceQueueWorkspace: React.FC<ServiceQueueWorkspaceProps> = ({ matter }) => {
+  const { hasUserPermission } = useApp();
+  if (runtimeConfig.enableDemoMode) return <DemoServiceQueueWorkspace key={matter.id} matter={matter} />;
+  if (!hasUserPermission('court.view')) return <p role="status">You do not have access to service records.</p>;
+  return <ConnectedCourtOperationsWorkspace key={matter.id} fixedMatterId={matter.id} section="service" />;
+};
+
+const DemoServiceQueueWorkspace: React.FC<ServiceQueueWorkspaceProps> = ({ matter }) => {
   const { serviceQueue, createServiceQueueItem, updateServiceQueueItem, addServiceAttempt } = useApp();
 
   const existingItem = serviceQueue.find((s) => s.matterId === matter.id);

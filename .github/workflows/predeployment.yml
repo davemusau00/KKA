@@ -92,6 +92,10 @@ jobs:
         env:
           RUN_COURT_OUTCOME_DB_ACCEPTANCE: '1'
         run: pnpm --filter @kka/api test:court-outcome-db
+      - name: Database-backed court filing and service evidence acceptance
+        env:
+          RUN_COURT_WORKFLOW_DB_ACCEPTANCE: '1'
+        run: pnpm --filter @kka/api test:court-db
       - name: Upgrade from the original baseline
         env:
           DATABASE_URL: postgresql://kka_test:synthetic_ci_only@localhost:5432/kka_upgrade_ci

@@ -18,7 +18,8 @@ interface PreTrialComplianceWorkspaceProps {
 }
 
 export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspaceProps> = ({ matter }) => {
-  const { preTrialCompliances, updatePreTrialCompliance } = useApp();
+  const { preTrialCompliances, updatePreTrialCompliance, setActiveWorkspace } = useApp();
+  const demoMode = runtimeConfig.enableDemoMode;
 
   const data: PreTrialComplianceData = preTrialCompliances[matter.id] || {
     matterId: matter.id,
@@ -52,7 +53,7 @@ export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspacePr
 
   return (
     <div className="space-y-6 text-xs">
-      {!runtimeConfig.enableDemoMode && <p role="status" className="border border-amber-800 bg-amber-950/30 text-amber-200 rounded-lg p-3">No server pre-trial compliance record is connected. No filing, direction, witness, or disclosure status is assumed.</p>}
+      {!demoMode && <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-amber-800 bg-amber-950/30 text-amber-200 rounded-lg p-3"><p>No server pre-trial compliance record is connected. Checklist values and readiness are unavailable in this release.</p><button type="button" onClick={() => setActiveWorkspace('court')} className="rounded border border-amber-700 px-3 py-1.5 text-xs font-semibold hover:bg-amber-950">Open Court Operations</button></div>}
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 p-4 rounded-xl">
         <div>
@@ -112,10 +113,10 @@ export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspacePr
               localData.isCompliant ? 'text-emerald-400' : 'text-amber-400'
             }`}
           >
-            {localData.isCompliant ? 'Certified Ready for Trial' : 'Compliance Pending'}
+              {!demoMode ? 'Not verified' : localData.isCompliant ? 'Certified Ready for Trial' : 'Compliance Pending'}
           </div>
           <span className="text-[10px] text-slate-500">
-            {localData.isCompliant ? 'Pre-trial certificate sealed' : 'Exchange in progress'}
+            {!demoMode ? 'No server evidence record' : localData.isCompliant ? 'Pre-trial certificate sealed' : 'Exchange in progress'}
           </span>
         </div>
       </div>
@@ -135,6 +136,7 @@ export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspacePr
             >
               <input
                 type="checkbox"
+                disabled={!demoMode}
                 checked={Boolean(localData[item.key as keyof PreTrialComplianceData])}
                 onChange={(e) =>
                   setLocalData({
@@ -162,6 +164,7 @@ export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspacePr
             <label className="block text-slate-400 mb-1">Pre-Trial Directions &amp; Minute of Conference</label>
             <textarea
               rows={3}
+              disabled={!demoMode}
               value={localData.courtDirections}
               onChange={(e) => setLocalData({ ...localData, courtDirections: e.target.value })}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 text-xs"
@@ -172,7 +175,8 @@ export const PreTrialComplianceWorkspace: React.FC<PreTrialComplianceWorkspacePr
             <label className="flex items-center gap-2 text-slate-300">
               <input
                 type="checkbox"
-                checked={localData.isCompliant}
+                disabled={!demoMode}
+                checked={demoMode && localData.isCompliant}
                 onChange={(e) => setLocalData({ ...localData, isCompliant: e.target.checked })}
                 className="rounded bg-slate-950 border-slate-700 text-emerald-500"
               />
