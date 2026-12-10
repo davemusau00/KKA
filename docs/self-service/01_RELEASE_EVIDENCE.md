@@ -66,7 +66,7 @@ The [19 September audit](https://github.com/davemusau00/KKA/blob/de743ac8b51a92c
 | MAT-04 | P0 | The T-04 authenticated browser path proves a prerequisite blocks transition, API bypass is rejected, canonical stage advancement persists, and the receiving advocate acknowledges from a separate session. The isolated PostgreSQL scenario additionally proves skipped-stage and cross-firm-owner denial plus acknowledgment replay. | **VERIFIED-LOCAL.** Run the candidate CI PostgreSQL/browser gates; positive partner-override browser acceptance and firm policy review remain open. |
 | TASK-01 | P0 | The T-05 authenticated browser path proves UI creation, dependency persistence, assignment notification, prerequisite blocking, deadline edit rejection, completion and second-session persistence. The isolated task lifecycle scenario covers task edits, dependency-cycle denial and unauthorized force-complete denial. | **VERIFIED-LOCAL.** Run the candidate CI database/browser gates; task override UI acceptance remains open before release acceptance. |
 | CT-01 | P0 | T-06 browser evidence covers canonical court outcome and linked records, reload, second-session visibility, replay with stable record IDs, and denial to a finance role without `calendar.manage`. The isolated PostgreSQL scenario covers atomic audit, queue retry/failure, and duplicate replay. External calendar provider delivery is not implemented. | **VERIFIED-LOCAL.** Run candidate CI; provider delivery, live operations, and firm review remain separate gates. |
-| DOM-02 | P0 | Court filing and pre-trial save paths explicitly disabled in connected mode. | Connect real records with evidence and court API. |
+| DOM-02 | P0 | Manual filing and service use stored evidence versions, server transitions and audit in Court Operations and the respective matter stages. Isolated PostgreSQL and browser T-07 acceptance passed on 10 December 2026. | **SOURCE-WIRED** for the full issue. T-07 manual filing and service are verified locally. CT-04 pre-trial readiness, candidate CI and firm acceptance are open. |
 | DOM-03 | P0 | Recovery and matter closure save paths unavailable in connected mode. | Persist recovery and gated closure. |
 | DOM-04 | P0 | Legacy document explorer uses FileReader Data URLs. Separate document milestone has real server path. | Route all document actions through controlled API; prove download in second session. |
 | DOM-05 | P0 | Finance and approvals integration gaps reported in 19 September audit. | Trace each visible operation, implement or disable; test real ledger and decisions. |
@@ -90,3 +90,13 @@ Some connected-mode screens already state that server persistence is unavailable
 - REPORTED GAP: repository audit finding needing retrace or runtime confirmation.
 - PROPOSED: design specification only.
 - UNKNOWN: not tested or inspected. All live VPS, firm configuration and external delivery are unknown for this review.
+
+
+### 10 December 2026 ? T-07 manual court evidence
+
+Implementation `023817b`. The fixture API and browser used separate localhost origins with session cookies and CSRF enabled, isolated Docker PostgreSQL and Redis, and cached Chromium. The authenticated browser attached uploaded PDF versions, rejected acceptance before submission and service without an affidavit, recorded submission and acceptance, and recorded service and affidavit filing. Reload and a second browser session retrieved the saved records. The paralegal could read them and received HTTP 403 on a direct filing write.
+
+- `RUN_COURT_WORKFLOW_DB_ACCEPTANCE=1 pnpm --filter @kka/api test:court-db` passed **7/7**, including rejection evidence, document confidentiality, wrong-version rejection, audit and concurrent attempt replay.
+- `pnpm --filter @kka/api test:access` passed **128/128**. API build, web and browser test typechecks, and the targeted `court-workflows.spec.ts` browser test passed.
+- `prisma migrate deploy` applied the additive migration on an existing isolated database and all 24 migrations on a blank one. Repeat deploy found no pending migrations and `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` found no drift on the blank fixture.
+- DOM-02 remains **SOURCE-WIRED**. CT-04 pre-trial readiness needs persisted requirements and evidence. GitHub predeployment run #48362485004 was on earlier commit `83d6a5e` and timed out in T-05. Candidate CI has not run on `023817b`.

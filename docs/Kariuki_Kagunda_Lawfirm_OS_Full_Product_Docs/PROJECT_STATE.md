@@ -51,6 +51,13 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - T-06: Calendar UI persists the court outcome and explicitly supplied next appearance, court-directed deadline and preparation task. The locked deadline event and linked records remain visible after reload and in a second authenticated session. Replay returns the same IDs, and a finance-role account without `calendar.manage` is denied. The 5 December PostgreSQL scenario verifies audit, atomicity and queue retry/failure; external provider delivery remains unavailable.
 - The document/worker PostgreSQL suite passed **13/13** again and provisions the synthetic finance-role identity used by the permission-denial browser check. MAT-04, TASK-01 and CT-01 move to VERIFIED-LOCAL. MAT-03 stays SOURCE-WIRED pending matter edit, stale-write and edit-authorization browser coverage. Candidate CI and all live/provider/recovery/UAT gates remain open.
 
+### 10 December 2026 ? Manual court filing and service
+
+- Commit `023817b` connected Court Operations and the matter filing and service stages to authorized server records. New records use exact private document versions. Registry transitions and service writes include audit, and concurrent retries of one service attempt return the same attempt ID.
+- Migration `20261209120000_court_t07_evidence_versions` adds nullable evidence fields and the service attempt replay key. Existing rows are preserved without assumed evidence versions.
+- The T-07 PostgreSQL suite passed **7/7**, access regressions passed **128/128**, and the authenticated browser scenario passed **1/1**. Blank and existing isolated databases migrated, repeat deployment found nothing pending, and the blank schema comparison found no drift.
+- The DOM-02 issue remains SOURCE-WIRED. Firm-approved pre-trial requirements still need persisted readiness evidence. Candidate CI and firm acceptance are pending.
+
 ## Historical verification ledger — 2026-09-13
 
 The material below records the state and test results last entered on 13 September 2026. It remains useful as dated evidence, but must not be described as a fresh verification of the reviewed December revision.

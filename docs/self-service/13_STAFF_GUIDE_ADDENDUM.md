@@ -24,6 +24,14 @@ Only staff with `calendar.manage` can record an outcome. Start from an existing,
 
 The server saves the outcome and requested linked records atomically. A duplicate submission returns the existing records. "Calendar synchronization queued" means a background job was accepted; it does not confirm that an external calendar provider processed it. External provider delivery is currently unavailable. If the screen reports that queueing is still pending, keep the saved outcome, open Calendar, and use **Retry calendar sync** on the same event. The retry does not create a second outcome. Local PostgreSQL and authenticated browser checks verify the outcome, explicitly supplied next date and deadline, preparation task, reload, second-session visibility, safe replay and denial without `calendar.manage`. This is local verification; candidate release CI and provider delivery remain outstanding.
 
+## Manual court filing and service (verified locally)
+
+Open **Court Operations ? Filing and service** or the corresponding matter workflow stage. Choose the matter and an approved filing or summons version already stored in Documents. Save a prepared filing package, then enter the registry reference and time after the filing is actually submitted. Attach the exact stored receipt or rejection evidence version to record a registry decision.
+
+For service, register the summons, party and responsible agent. Record each attempt with its actual time and outcome. To record effected service, select the exact affidavit version. After filing the affidavit externally, record its filing reference and time. FirmOS records the evidence and does not submit directly to CTS. If a save is uncertain, refresh and compare the saved record against its source before retrying.
+
+The pre-trial compliance checklist is unavailable for readiness certification. Historical records with missing evidence versions should be reconciled against the source documents by authorized staff.
+
 ## Current CMS quick guide (source-backed controls; runtime acceptance pending)
 
 | Goal | Current navigation and action |
