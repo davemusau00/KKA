@@ -14,6 +14,10 @@ Record the actual reason before declining an intake. To open a matter, the serve
 
 Start a new client relationship from Intake. The direct new-client shortcuts were removed so a placeholder client profile cannot stand in for conflict, KYC or partner review. Existing client records remain available in the directory for authorized updates.
 
+## Edit matter details
+
+Use **Edit details** on an authorized matter to change its title, summary, next action or priority. The dialog closes when the server confirms the save. If another user saves a change while your editor is open, the server rejects the older edit and the dialog keeps your draft. Review the latest matter details before reapplying your changes.
+
 ## Tasks and deadlines (verified locally; release acceptance pending)
 
 Create tasks with an active same-firm assignee, matter where applicable, internal due date, priority, dependencies and a separate official deadline when one exists. A task appears as saved only after the server returns its record. Incomplete prerequisites prevent a task from starting or completing. A dependency override requires the dedicated firm permission and a written reason; the reason is audited. Failed saves leave the displayed task unchanged. Local PostgreSQL and authenticated browser checks verify task creation, assignment notice, dependency blocking, official deadline protection, completion and reload/second-session visibility. Candidate release CI and broader task-edit/override UI review remain outstanding.

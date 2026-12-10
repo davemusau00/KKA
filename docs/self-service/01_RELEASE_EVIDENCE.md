@@ -92,6 +92,12 @@ Some connected-mode screens already state that server persistence is unavailable
 - UNKNOWN: not tested or inspected. All live VPS, firm configuration and external delivery are unknown for this review.
 
 
+### 10 December 2026 ? MAT-03 matter details
+
+Implementation `931ee72`. The editor submits the server version captured when the form opens. The authenticated Playwright scenario verifies save and reload for title, summary, next action and priority. A second authorized session makes an independent edit. The server rejects the stale write, the form retains its unsaved text, and the concurrent edit remains authoritative. An authenticated finance account sees the current matter and receives HTTP 403 on a direct write. MAT-03 is **VERIFIED-LOCAL**. Candidate CI remains open.
+
+The final serial Chromium run passed **6/6** across `core-spine.spec.ts`, `court-workflows.spec.ts`, and `matter-details.spec.ts` at `35360a4`. Earlier combined runs encountered browser teardown and workspace hydration timeouts. The fixture login now uses the same authenticated API session as the browser context, and the finance-role assertion waits for the matter view to load.
+
 ### 10 December 2026 ? T-07 manual court evidence
 
 Implementation `023817b`. The fixture API and browser used separate localhost origins with session cookies and CSRF enabled, isolated Docker PostgreSQL and Redis, and cached Chromium. The authenticated browser attached uploaded PDF versions, rejected acceptance before submission and service without an affidavit, recorded submission and acceptance, and recorded service and affidavit filing. Reload and a second browser session retrieved the saved records. The paralegal could read them and received HTTP 403 on a direct filing write.

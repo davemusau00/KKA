@@ -58,6 +58,12 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - The T-07 PostgreSQL suite passed **7/7**, access regressions passed **128/128**, and the authenticated browser scenario passed **1/1**. Blank and existing isolated databases migrated, repeat deployment found nothing pending, and the blank schema comparison found no drift.
 - The DOM-02 issue remains SOURCE-WIRED. Firm-approved pre-trial requirements still need persisted readiness evidence. Candidate CI and firm acceptance are pending.
 
+### 10 December 2026 ? Matter detail acceptance
+
+- Commit `931ee72` preserves the matter version from the moment the editor opens. The API rejects stale writes and the editor keeps the unsaved draft visible.
+- `matter-details.spec.ts` passed against the isolated API and browser. It covers save, reload, a concurrent authorized write and finance read access with write denial. MAT-03 is **VERIFIED-LOCAL**.
+- The final serial Chromium run passed **6/6** across T-03 through T-07 and MAT-03 at `35360a4`. Earlier runs encountered browser teardown and workspace hydration timeouts. Candidate CI remains open.
+
 ## Historical verification ledger — 2026-09-13
 
 The material below records the state and test results last entered on 13 September 2026. It remains useful as dated evidence, but must not be described as a fresh verification of the reviewed December revision.
