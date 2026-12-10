@@ -74,6 +74,7 @@ The latest visible predeployment run on the source-audit revision failed at auth
 
 - Commit `deedce0` connects review submission and decisions to an exact stored version. The assigned reviewer opens that version from Approvals, even after another version becomes current. Decisions and audit commit together. The existing document review model supports the workflow without a schema migration.
 - The focused Chromium run passed **2/2** across T-10 upload/download and DOC-02 exact-version review. The isolated API and worker suite passed **14/14**, covering concurrent submissions and decisions, document confidentiality, changed-version and unassigned-reviewer denial, output generation and original preservation. The access suite passed **128/128**. API and web builds, web lint and browser test typecheck passed.
+- The broader local Chromium run passed 36 of 37 scenarios. T-07 exposed an older fixture that attempted self-review. Commit 9949050 updates the fixture to use a second staff account and the exact-version API. The serial rerun passed **4/4** across T-07, T-10, DOC-02 and CT-04. Monorepo typecheck, build and public presentation boundary passed.
 - DOM-04 is **VERIFIED-LOCAL**. APR-01 is **SOURCE-WIRED** for the document review portion of T-11. Other approval types and domain effects still need acceptance. Candidate CI and firm signoff remain open.
 
 ## Historical verification ledger — 2026-09-13
