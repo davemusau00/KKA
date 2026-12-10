@@ -12,7 +12,10 @@ async function postJson(client: APIRequestContext, path: string, data: unknown) 
   return client.post(`${apiBase}${path}`, { headers: { 'X-CSRF-Token': token }, data, timeout: 20_000 });
 }
 
-async function createStoredDocument(client: APIRequestContext, matterId: string, title: string, approved: boolean) {
+async function createStoredDocument(
+  client: APIRequestContext, matterId: string, title: string,
+  reviewer?: { id: string; session: APIRequestContext },
+) {
   const created = await postJson(client, '/documents', {
     matterId, title, category: 'Court evidence', documentType: title, confidentialityLevel: 'STANDARD',
   });
@@ -31,13 +34,15 @@ async function createStoredDocument(client: APIRequestContext, matterId: string,
   expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
   const version = await uploaded.json() as { id: string };
 
-  if (approved) {
-    const meResponse = await client.get(`${apiBase}/auth/me`, { timeout: 15_000 });
-    expect(meResponse.ok()).toBeTruthy();
-    const me = await meResponse.json() as { id: string };
-    const review = await postJson(client, `/documents/${document.id}/review`, { reviewerId: me.id, comment: 'Synthetic acceptance fixture review' });
+  if (reviewer) {
+    const review = await postJson(client, `/documents/${document.id}/review`, {
+      versionId: version.id, reviewerId: reviewer.id, comment: 'Synthetic acceptance fixture review',
+    });
     expect(review.ok(), await review.text()).toBeTruthy();
-    const decision = await postJson(client, `/documents/${document.id}/review-decision`, { decision: 'APPROVED', comment: 'Synthetic acceptance fixture approved' });
+    const assignment = await review.json() as { id: string };
+    const decision = await postJson(reviewer.session, `/documents/${document.id}/review-decision`, {
+      versionId: version.id, reviewId: assignment.id, decision: 'APPROVED', comment: 'Synthetic acceptance fixture approved',
+    });
     expect(decision.ok(), await decision.text()).toBeTruthy();
   }
   return { documentId: document.id, versionId: version.id };
@@ -53,7 +58,7 @@ async function openAuthenticatedCourtPage(browser: Browser) {
   return { context, page };
 }
 
-test('T-07 court filing and service evidence persists across reload and a second session', async ({ page, browser }) => {
+test('T-07 court filing and service evidence persists across reload and a second session', async ({ page, browser, request }) => {
   test.setTimeout(120_000);
   await authenticateApiSession(page.request, apiBase, process.env.SEED_ADMIN_EMAIL || 'documents.admin@example.test');
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -85,10 +90,14 @@ test('T-07 court filing and service evidence persists across reload and a second
   expect(matterResponse.ok(), await matterResponse.text()).toBeTruthy();
   const matter = await matterResponse.json() as { id: string; internalReference: string; title: string };
 
-  const pleading = await createStoredDocument(page.request, matter!.id, `Synthetic T-07 approved pleading ${suffix}`, true);
-  const receipt = await createStoredDocument(page.request, matter!.id, `Synthetic T-07 registry receipt ${suffix}`, false);
-  const summons = await createStoredDocument(page.request, matter!.id, `Synthetic T-07 approved summons ${suffix}`, true);
-  const affidavit = await createStoredDocument(page.request, matter!.id, `Synthetic T-07 affidavit ${suffix}`, false);
+  await authenticateApiSession(request, apiBase, 'documents.advocate@example.test');
+  const reviewerResponse = await request.get(`${apiBase}/auth/me`);
+  expect(reviewerResponse.ok(), await reviewerResponse.text()).toBeTruthy();
+  const reviewer = { id: (await reviewerResponse.json()).id as string, session: request };
+  const pleading = await createStoredDocument(page.request, matter.id, `Synthetic T-07 approved pleading ${suffix}`, reviewer);
+  const receipt = await createStoredDocument(page.request, matter.id, `Synthetic T-07 registry receipt ${suffix}`);
+  const summons = await createStoredDocument(page.request, matter.id, `Synthetic T-07 approved summons ${suffix}`, reviewer);
+  const affidavit = await createStoredDocument(page.request, matter.id, `Synthetic T-07 affidavit ${suffix}`);
 
   await page.goto(`${webBase}/court`);
   await page.getByRole('button', { name: 'Filing and service', exact: true }).click();

@@ -29,7 +29,7 @@ The last retrieved CI run passed build-related steps and failed authorization re
 | T-08 | PI evidence/hearing | Full details persist and authorized second user retrieves. |
 | T-09 | Recovery/closure | Recovery persists; closure blocked until approved evidence/funds/tasks conditions satisfied. |
 | T-10 | Document storage | Real binary upload/download/version and permission tests; source preserved after marks. |
-| T-11 | Approvals | Correct reviewer, persisted decision and stale/duplicate handling. |
+| T-11 | Approvals | Correct reviewer, persisted decision and stale or duplicate handling. Document review must open an exact assigned version, preserve newer drafts and deny decision or queue access when document access is lost. Each other approval type must verify its own persisted domain effect. |
 | T-12 | Finance | Balanced journals, receipt clearing, requisition, trust separation, reconciliation and period lock. |
 | T-13 | Leave/procurement | Correct configured policy, approvals, audit and custody return. |
 | T-14 | Reports | Real scoped metrics match controlled fixture totals; no synthetic branch counts. |

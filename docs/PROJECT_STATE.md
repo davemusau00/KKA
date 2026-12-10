@@ -70,6 +70,12 @@ The latest visible predeployment run on the source-audit revision failed at auth
 - Chromium passed **15/15** across the document, court filing, pre-trial and branding regressions. T-10 verified the failed-first-upload retry, separate-session download of both originals byte-for-byte and cross-firm denial. The focused download authorization and audit suite passed **3/3**. The real-worker document suite passed **13/13**, including byte preservation of the original after controlled mark application. API build, web lint, browser test typecheck and web build passed.
 - DOC-01/T-10 is **VERIFIED-LOCAL**. DOM-04 remains **SOURCE-WIRED** while staff submission, reviewer decisions for exact versions and candidate CI remain open.
 
+### 10 December 2026 - Assigned document version review
+
+- Commit `deedce0` connects review submission and decisions to an exact stored version. The assigned reviewer opens that version from Approvals, even after another version becomes current. Decisions and audit commit together. The existing document review model supports the workflow without a schema migration.
+- The focused Chromium run passed **2/2** across T-10 upload/download and DOC-02 exact-version review. The isolated API and worker suite passed **14/14**, covering concurrent submissions and decisions, document confidentiality, changed-version and unassigned-reviewer denial, output generation and original preservation. The access suite passed **128/128**. API and web builds, web lint and browser test typecheck passed.
+- DOM-04 is **VERIFIED-LOCAL**. APR-01 is **SOURCE-WIRED** for the document review portion of T-11. Other approval types and domain effects still need acceptance. Candidate CI and firm signoff remain open.
+
 ## Historical verification ledger — 2026-09-13
 
 The material below records the state and test results last entered on 13 September 2026. It remains useful as dated evidence, but must not be described as a fresh verification of the reviewed December revision.
