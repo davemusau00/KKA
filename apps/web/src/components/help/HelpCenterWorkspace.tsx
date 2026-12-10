@@ -131,11 +131,12 @@ const manualChapters: ManualChapter[] = [
     who: 'Court clerks and other authorized staff.',
     needs: 'An accessible matter, an approved filing or summons version, and the registry or service evidence for the action being recorded.',
     steps: [
-      'Record a hearing or mention only through an enabled calendar/court workflow and verify its saved result.',
+      'Enter hearing and reschedule times in Nairobi time. Check the saved calendar entry, including its time and date.',
       'Open Filing and service in Court Operations. Choose the matter and approved document version to prepare a filing package.',
       'After submitting through the registry, record its actual reference and time. Attach the exact stored receipt or rejection version to record the registry decision.',
       'Add the service requirement and record each attempt. Choose the affidavit version when service was effected. Record the affidavit filing reference and time after filing it through the registry.',
       'Enter a court outcome through the enabled server-backed operation and review which follow-up records it confirms.',
+      'Use the confirmed Nairobi time for the next appearance and any timed official filing deadline. If the court gave a date without a time, record the date as given in the outcome notes.',
     ],
     saved: 'The court record and supporting evidence version remain available to authorized staff after reload.',
     evidence: 'The official filing/service evidence and the returned court-outcome result; verify each follow-up separately.',

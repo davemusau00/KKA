@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CheckCircle2, Gavel, Loader2, ShieldAlert } from 'lucide-react';
 import { useApp } from '../../../context/AppContext';
 import { runtimeConfig } from '../../../config/runtime';
+import { NAIROBI_TIME_ZONE } from '../../../lib/nairobiDateTime';
 import { CalendarEvent, CourtEventStatus, Matter } from '../../../types';
 
 interface CourtOutcomeWorkspaceProps {
@@ -10,6 +11,7 @@ interface CourtOutcomeWorkspaceProps {
 
 function eventDateLabel(event: CalendarEvent): string {
   return new Date(event.startAt).toLocaleString(undefined, {
+    timeZone: NAIROBI_TIME_ZONE,
     dateStyle: 'medium',
     timeStyle: 'short',
   });
@@ -114,7 +116,7 @@ export const CourtOutcomeWorkspace: React.FC<CourtOutcomeWorkspaceProps> = ({ ma
         </h2>
         <p className="mt-1 text-xs text-slate-400">
           Choose an existing court diary entry. Saving can create its linked next date, official deadline,
-          preparation task, and audit record. This form does not send client messages.
+          preparation task, and audit record. If the court gave a date without a time, write it in the outcome notes.
         </p>
         {runtimeConfig.enableDemoMode && (
           <p className="mt-3 rounded-lg border border-amber-700/60 bg-amber-950/30 p-2 text-xs text-amber-200">
@@ -171,10 +173,10 @@ export const CourtOutcomeWorkspace: React.FC<CourtOutcomeWorkspaceProps> = ({ ma
               </select>
             </div>
             <div>
-              <label htmlFor="court-next-date" className="mb-1 block text-xs font-medium text-slate-300">Next appearance date (if ordered)</label>
+              <label htmlFor="court-next-date" className="mb-1 block text-xs font-medium text-slate-300">Next appearance date and time (Nairobi)</label>
               <input
                 id="court-next-date"
-                type="date"
+                type="datetime-local"
                 value={nextDate}
                 onChange={(change) => setNextDate(change.target.value)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100"
@@ -209,10 +211,10 @@ export const CourtOutcomeWorkspace: React.FC<CourtOutcomeWorkspaceProps> = ({ ma
             {hasFilingDirection && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="court-official-deadline" className="mb-1 block text-xs text-slate-300">Official deadline</label>
+                  <label htmlFor="court-official-deadline" className="mb-1 block text-xs text-slate-300">Official filing date and time (Nairobi)</label>
                   <input
                     id="court-official-deadline"
-                    type="date"
+                    type="datetime-local"
                     required={hasFilingDirection}
                     value={officialDeadline}
                     onChange={(change) => setOfficialDeadline(change.target.value)}

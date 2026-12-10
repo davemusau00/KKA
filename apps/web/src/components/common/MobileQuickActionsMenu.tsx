@@ -388,9 +388,10 @@ export const MobileQuickActionsMenu: React.FC = () => {
                       </div>
 
                       <div>
-                        <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Next Date Given by Court</label>
+                        <label className="block text-slate-700 dark:text-slate-300 font-medium mb-1">Next appearance date and time (Nairobi)</label>
                         <input
-                          type="date"
+                          type="datetime-local"
+                          aria-label="Next appearance date and time (Nairobi)"
                           value={nextHearingDate}
                           onChange={(e) => setNextHearingDate(e.target.value)}
                           className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 outline-none font-mono focus:border-amber-500"

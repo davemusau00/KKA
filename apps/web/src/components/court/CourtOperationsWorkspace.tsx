@@ -935,9 +935,10 @@ export const CourtOperationsWorkspace: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1.5">Next Mention / Hearing Date (Optional)</label>
+                  <label className="block text-slate-300 font-medium mb-1.5">Next appearance date and time (Nairobi)</label>
                   <input
-                    type="date"
+                    type="datetime-local"
+                    aria-label="Next appearance date and time (Nairobi)"
                     value={nextDate}
                     onChange={(e) => setNextDate(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-slate-100 text-xs focus:border-blue-500 focus:outline-none"

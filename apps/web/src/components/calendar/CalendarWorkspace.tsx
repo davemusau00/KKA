@@ -38,9 +38,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { NAIROBI_TIME_ZONE, nairobiDate, nairobiDateTimeInput, nairobiTimeLabel, parseNairobiDateTime } from '../../lib/nairobiDateTime';
 import { CalendarEvent, CalendarEditPolicy, CourtEventStatus } from '../../types';
 
 type CalendarViewMode = 'agenda' | '3day' | 'day' | 'week' | 'month';
+
+// Date objects in the calendar grid represent calendar days at UTC midnight.
+const calendarDay = () => new Date(nairobiDate());
+
 
 const calendarSyncNotice = (syncState?: CalendarEvent['syncState']) => {
   switch (syncState) {
@@ -88,8 +93,8 @@ export const CalendarWorkspace: React.FC = () => {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'agenda' : 'month';
   });
 
-  const [currentDate, setCurrentDate] = useState<Date>(new Date());
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [currentDate, setCurrentDate] = useState(calendarDay);
+  const [selectedDate, setSelectedDate] = useState(calendarDay);
 
   // Filter state
   const [filterType, setFilterType] = useState<'all' | 'court' | 'client_meeting' | 'internal_meeting' | 'medical' | 'filing' | 'deadline'>('all');
@@ -108,7 +113,8 @@ export const CalendarWorkspace: React.FC = () => {
   const [eventTitle, setEventTitle] = useState('');
   const [eventMatterId, setEventMatterId] = useState(matters[0]?.id || '');
   const [eventType, setEventType] = useState<CalendarEvent['eventType']>('court');
-  const [eventDate, setEventDate] = useState(new Date().toISOString().split('T')[0]);
+  const [eventDate, setEventDate] = useState(nairobiDate);
+  const [createEventError, setCreateEventError] = useState<string | null>(null);
   const [eventTime, setEventTime] = useState('09:00');
   const [eventDuration, setEventDuration] = useState('2'); // hours
   const [eventLocation, setEventLocation] = useState('Milimani Law Courts, Nairobi');
@@ -179,26 +185,26 @@ export const CalendarWorkspace: React.FC = () => {
   // Navigation handlers
   const handlePrev = () => {
     const d = new Date(currentDate);
-    if (viewMode === 'month') d.setMonth(d.getMonth() - 1);
-    else if (viewMode === 'week') d.setDate(d.getDate() - 7);
-    else if (viewMode === '3day') d.setDate(d.getDate() - 3);
-    else if (viewMode === 'day' || viewMode === 'agenda') d.setDate(d.getDate() - 1);
+    if (viewMode === 'month') d.setUTCMonth(d.getUTCMonth() - 1, 1);
+    else if (viewMode === 'week') d.setUTCDate(d.getUTCDate() - 7);
+    else if (viewMode === '3day') d.setUTCDate(d.getUTCDate() - 3);
+    else if (viewMode === 'day' || viewMode === 'agenda') d.setUTCDate(d.getUTCDate() - 1);
     setCurrentDate(d);
     setSelectedDate(d);
   };
 
   const handleNext = () => {
     const d = new Date(currentDate);
-    if (viewMode === 'month') d.setMonth(d.getMonth() + 1);
-    else if (viewMode === 'week') d.setDate(d.getDate() + 7);
-    else if (viewMode === '3day') d.setDate(d.getDate() + 3);
-    else if (viewMode === 'day' || viewMode === 'agenda') d.setDate(d.getDate() + 1);
+    if (viewMode === 'month') d.setUTCMonth(d.getUTCMonth() + 1, 1);
+    else if (viewMode === 'week') d.setUTCDate(d.getUTCDate() + 7);
+    else if (viewMode === '3day') d.setUTCDate(d.getUTCDate() + 3);
+    else if (viewMode === 'day' || viewMode === 'agenda') d.setUTCDate(d.getUTCDate() + 1);
     setCurrentDate(d);
     setSelectedDate(d);
   };
 
   const handleToday = () => {
-    const now = new Date();
+    const now = calendarDay();
     setCurrentDate(now);
     setSelectedDate(now);
   };
@@ -208,17 +214,23 @@ export const CalendarWorkspace: React.FC = () => {
     e.preventDefault();
     if (!eventTitle.trim()) return;
 
-    const startIso = `${eventDate}T${eventTime}:00Z`;
-    const durHours = parseInt(eventDuration, 10) || 1;
-    const endHour = String(Math.min(23, parseInt(eventTime.split(':')[0], 10) + durHours)).padStart(2, '0');
-    const endIso = `${eventDate}T${endHour}:${eventTime.split(':')[1] || '00'}:00Z`;
+    setCreateEventError(null);
+    let startAt: string;
+    try {
+      startAt = parseNairobiDateTime(eventDate + 'T' + eventTime);
+    } catch (error) {
+      setCreateEventError(error instanceof Error ? error.message : 'Enter a valid event date and time.');
+      return;
+    }
+    const durationHours = Number(eventDuration);
+    const endAt = new Date(Date.parse(startAt) + durationHours * 3_600_000).toISOString();
 
     const persisted = await createCalendarEvent({
       matterId: eventMatterId,
       title: eventTitle,
       eventType,
-      startAt: startIso,
-      endAt: endIso,
+      startAt,
+      endAt,
       location: eventLocation,
       courtStatus: eventType === 'court' ? 'scheduled' : undefined,
       assignedUserId: eventAssignee,
@@ -227,7 +239,10 @@ export const CalendarWorkspace: React.FC = () => {
       notes: eventNotes || undefined,
     });
 
-    if (!persisted) return;
+    if (!persisted) {
+      setCreateEventError('The calendar event could not be saved. Check your access and try again.');
+      return;
+    }
 
     setShowAddEventModal(false);
     setEventTitle('');
@@ -288,8 +303,16 @@ export const CalendarWorkspace: React.FC = () => {
     if (!selectedEventForReschedule) return;
     setRescheduleError(null);
 
-    const startIso = `${rescheduleDate}T${rescheduleTime}:00Z`;
-    const endIso = `${rescheduleDate}T${String(parseInt(rescheduleTime.split(':')[0], 10) + 2).padStart(2, '0')}:00:00Z`;
+    let startIso: string;
+    try {
+      startIso = parseNairobiDateTime(rescheduleDate + 'T' + rescheduleTime);
+    } catch (error) {
+      setRescheduleError(error instanceof Error ? error.message : 'Enter a valid event date and time.');
+      return;
+    }
+    const currentDuration = Date.parse(selectedEventForReschedule.endAt || '') - Date.parse(selectedEventForReschedule.startAt);
+    const duration = currentDuration > 0 ? currentDuration : 7_200_000;
+    const endIso = new Date(Date.parse(startIso) + duration).toISOString();
 
     const res = await rescheduleCalendarEvent(
       selectedEventForReschedule.id,
@@ -362,10 +385,10 @@ export const CalendarWorkspace: React.FC = () => {
   const dateStripDays = useMemo(() => {
     const days: Date[] = [];
     const base = new Date(currentDate);
-    base.setDate(base.getDate() - 4); // Show 4 days in past, 9 in future
+    base.setUTCDate(base.getUTCDate() - 4); // Show 4 days in past, 9 in future
     for (let i = 0; i < 14; i++) {
       const d = new Date(base);
-      d.setDate(base.getDate() + i);
+      d.setUTCDate(base.getUTCDate() + i);
       days.push(d);
     }
     return days;
@@ -375,31 +398,40 @@ export const CalendarWorkspace: React.FC = () => {
   const threeDays = useMemo(() => {
     return [0, 1, 2].map((offset) => {
       const d = new Date(currentDate);
-      d.setDate(currentDate.getDate() + offset);
+      d.setUTCDate(currentDate.getUTCDate() + offset);
       return d;
     });
   }, [currentDate]);
 
   // Month grid helpers
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const firstDayIndex = new Date(year, month, 1).getDay();
+  const year = currentDate.getUTCFullYear();
+  const month = currentDate.getUTCMonth();
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const firstDayIndex = new Date(Date.UTC(year, month, 1)).getUTCDay();
 
   // Week days helpers (for desktop 7-col week view)
   const startOfWeek = new Date(currentDate);
-  startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
+  startOfWeek.setUTCDate(currentDate.getUTCDate() - currentDate.getUTCDay());
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(startOfWeek);
-    d.setDate(startOfWeek.getDate() + i);
+    d.setUTCDate(startOfWeek.getUTCDate() + i);
     return d;
   });
 
-  // Selected date ISO string prefix YYYY-MM-DD
-  const selectedDateStr = selectedDate.toISOString().split('T')[0];
-  const selectedDayEvents = useMemo(() => {
-    return filteredEvents.filter((e) => e.startAt.startsWith(selectedDateStr));
-  }, [filteredEvents, selectedDateStr]);
+  const selectedDateStr = selectedDate.toISOString().slice(0, 10);
+  const currentDateStr = currentDate.toISOString().slice(0, 10);
+  const eventsByDay = useMemo(() => {
+    const grouped = new Map<string, CalendarEvent[]>();
+    for (const event of filteredEvents) {
+      const date = nairobiDate(event.startAt);
+      const day = grouped.get(date);
+      if (day) day.push(event);
+      else grouped.set(date, [event]);
+    }
+    return grouped;
+  }, [filteredEvents]);
+  const selectedDayEvents = eventsByDay.get(selectedDateStr) ?? [];
+  const currentDayEvents = eventsByDay.get(currentDateStr) ?? [];
 
   // Category Icon & Color Helper
   const getEventBadgeStyles = (type: CalendarEvent['eventType'], hasConflict?: boolean) => {
@@ -458,8 +490,9 @@ export const CalendarWorkspace: React.FC = () => {
   // Open reschedule dialog
   const openRescheduleModal = (event: CalendarEvent) => {
     setSelectedEventForReschedule(event);
-    setRescheduleDate(event.startAt.split('T')[0] || new Date().toISOString().split('T')[0]);
-    setRescheduleTime(event.startAt.split('T')[1]?.slice(0, 5) || '09:00');
+    const [date, time] = nairobiDateTimeInput(event.startAt).split('T');
+    setRescheduleDate(date);
+    setRescheduleTime(time);
     setRescheduleReason('');
     setRescheduleError(null);
   };
@@ -597,7 +630,7 @@ export const CalendarWorkspace: React.FC = () => {
             <ChevronRight className="w-4 h-4" />
           </button>
           <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 ml-2">
-            {currentDate.toLocaleDateString('en-KE', {
+            {currentDate.toLocaleDateString('en-KE', { timeZone: 'UTC',
               month: 'long',
               year: 'numeric',
               ...(viewMode === 'day' ? { day: 'numeric', weekday: 'short' } : {}),
@@ -658,7 +691,7 @@ export const CalendarWorkspace: React.FC = () => {
             <span>Select Day to Focus Schedule &amp; Agenda</span>
           </span>
           <span className="text-[10px] font-mono">
-            {selectedDate.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' })}
+            {selectedDate.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}
           </span>
         </div>
 
@@ -666,10 +699,10 @@ export const CalendarWorkspace: React.FC = () => {
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
           {dateStripDays.map((day) => {
             const dateStr = day.toISOString().split('T')[0];
-            const isSelected = selectedDate.toDateString() === day.toDateString();
-            const isToday = new Date().toDateString() === day.toDateString();
+            const isSelected = selectedDate.toUTCString() === day.toUTCString();
+            const isToday = calendarDay().toUTCString() === day.toUTCString();
 
-            const dayEvts = filteredEvents.filter((e) => e.startAt.startsWith(dateStr));
+            const dayEvts = (eventsByDay.get(dateStr) ?? []);
             const hasCourt = dayEvts.some((e) => e.eventType === 'court');
             const hasDeadline = dayEvts.some((e) => e.eventType === 'deadline');
             const hasConflict = dayEvts.some((e) => conflictEventIds.has(e.id));
@@ -677,6 +710,8 @@ export const CalendarWorkspace: React.FC = () => {
             return (
               <button
                 key={dateStr}
+                aria-label={day.toLocaleDateString('en-KE', { timeZone: 'UTC', dateStyle: 'full' })}
+                aria-pressed={isSelected}
                 onClick={() => {
                   setSelectedDate(day);
                   setCurrentDate(day);
@@ -690,10 +725,10 @@ export const CalendarWorkspace: React.FC = () => {
                 }`}
               >
                 <span className={`text-[10px] font-semibold uppercase tracking-wider ${isSelected ? 'text-white' : 'text-slate-500 dark:text-slate-400'}`}>
-                  {day.toLocaleDateString('en-KE', { weekday: 'short' })}
+                  {day.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'short' })}
                 </span>
                 <span className="text-sm sm:text-base font-extrabold my-0.5 leading-none">
-                  {day.getDate()}
+                  {day.getUTCDate()}
                 </span>
 
                 {/* Indicators Row */}
@@ -736,7 +771,7 @@ export const CalendarWorkspace: React.FC = () => {
         <div className="space-y-4">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <span>Agenda for {selectedDate.toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              <span>Agenda for {selectedDate.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
               <span className="text-xs font-mono font-normal px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                 {selectedDayEvents.length} Item{selectedDayEvents.length !== 1 ? 's' : ''}
               </span>
@@ -745,6 +780,7 @@ export const CalendarWorkspace: React.FC = () => {
             {selectedDayEvents.length === 0 && (
               <button
                 onClick={() => {
+                  setCreateEventError(null);
                   setEventDate(selectedDateStr);
                   setShowAddEventModal(true);
                 }}
@@ -788,8 +824,8 @@ export const CalendarWorkspace: React.FC = () => {
                         <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                           <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                           <span>
-                            {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            {evt.endAt && ` - ${new Date(evt.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                            {nairobiTimeLabel(evt.startAt)}
+                            {evt.endAt && ` - ${nairobiTimeLabel(evt.endAt)}`}
                           </span>
                         </span>
 
@@ -913,6 +949,7 @@ export const CalendarWorkspace: React.FC = () => {
               </div>
               <button
                 onClick={() => {
+                  setCreateEventError(null);
                   setEventDate(selectedDateStr);
                   setShowAddEventModal(true);
                 }}
@@ -931,8 +968,8 @@ export const CalendarWorkspace: React.FC = () => {
           {/* Header Row */}
           <div className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-800 text-center bg-slate-50 dark:bg-slate-950/60 divide-x divide-slate-200 dark:divide-slate-800">
             {threeDays.map((d) => {
-              const isToday = d.toDateString() === new Date().toDateString();
-              const isSelected = d.toDateString() === selectedDate.toDateString();
+              const isToday = d.toUTCString() === calendarDay().toUTCString();
+              const isSelected = d.toUTCString() === selectedDate.toUTCString();
               return (
                 <div
                   key={d.toISOString()}
@@ -942,7 +979,7 @@ export const CalendarWorkspace: React.FC = () => {
                   }`}
                 >
                   <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
-                    {d.toLocaleDateString('en-KE', { weekday: 'short' })}
+                    {d.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'short' })}
                   </div>
                   <div
                     className={`inline-block w-7 h-7 rounded-full leading-7 text-xs font-bold mt-0.5 ${
@@ -953,7 +990,7 @@ export const CalendarWorkspace: React.FC = () => {
                         : 'text-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    {d.getDate()}
+                    {d.getUTCDate()}
                   </div>
                 </div>
               );
@@ -964,7 +1001,7 @@ export const CalendarWorkspace: React.FC = () => {
           <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 min-h-[380px]">
             {threeDays.map((d) => {
               const dateStr = d.toISOString().split('T')[0];
-              const dayEvts = filteredEvents.filter((e) => e.startAt.startsWith(dateStr));
+              const dayEvts = (eventsByDay.get(dateStr) ?? []);
 
               return (
                 <div key={dateStr} className="p-2 space-y-2 bg-white dark:bg-slate-900">
@@ -986,7 +1023,7 @@ export const CalendarWorkspace: React.FC = () => {
                       >
                         <div className="flex items-center justify-between text-[10px] font-mono">
                           <span className="font-bold text-slate-700 dark:text-slate-300">
-                            {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {nairobiTimeLabel(evt.startAt)}
                           </span>
                           {badge.icon}
                         </div>
@@ -1018,15 +1055,14 @@ export const CalendarWorkspace: React.FC = () => {
       {viewMode === 'day' && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm">
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-            <span>Schedule for {currentDate.toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            <span>Schedule for {currentDate.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-              {filteredEvents.filter((e) => e.startAt.startsWith(currentDate.toISOString().split('T')[0])).length} Event(s)
+              {currentDayEvents.length} Event(s)
             </span>
           </div>
 
           <div className="space-y-3">
-            {filteredEvents
-              .filter((e) => e.startAt.startsWith(currentDate.toISOString().split('T')[0]))
+            {currentDayEvents
               .map((evt) => {
                 const hasConflict = conflictEventIds.has(evt.id);
                 const matter = matters.find((m) => m.id === evt.matterId);
@@ -1046,8 +1082,8 @@ export const CalendarWorkspace: React.FC = () => {
                     <div className="space-y-1.5 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-xs text-amber-700 dark:text-amber-400 font-bold">
-                          {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          {evt.endAt && ` - ${new Date(evt.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                          {nairobiTimeLabel(evt.startAt)}
+                          {evt.endAt && ` - ${nairobiTimeLabel(evt.endAt)}`}
                         </span>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${badge.bg}`}>
                           {badge.label}
@@ -1102,7 +1138,7 @@ export const CalendarWorkspace: React.FC = () => {
                 );
               })}
 
-            {filteredEvents.filter((e) => e.startAt.startsWith(currentDate.toISOString().split('T')[0])).length === 0 && (
+            {currentDayEvents.length === 0 && (
               <div className="py-12 text-center text-slate-500 dark:text-slate-400">
                 <CalendarIcon className="w-8 h-8 mx-auto mb-2 opacity-50" />
                 No events scheduled for this day.
@@ -1134,9 +1170,9 @@ export const CalendarWorkspace: React.FC = () => {
               {Array.from({ length: daysInMonth }).map((_, i) => {
                 const dayNum = i + 1;
                 const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-                const dayEvents = filteredEvents.filter((e) => e.startAt.startsWith(dateStr));
-                const isToday = new Date().toDateString() === new Date(year, month, dayNum).toDateString();
-                const isSelected = selectedDate.toDateString() === new Date(year, month, dayNum).toDateString();
+                const dayEvents = (eventsByDay.get(dateStr) ?? []);
+                const isToday = calendarDay().toUTCString() === new Date(Date.UTC(year, month, dayNum)).toUTCString();
+                const isSelected = selectedDate.toUTCString() === new Date(Date.UTC(year, month, dayNum)).toUTCString();
 
                 const hasCourt = dayEvents.some((e) => e.eventType === 'court');
                 const hasDeadline = dayEvents.some((e) => e.eventType === 'deadline');
@@ -1144,7 +1180,7 @@ export const CalendarWorkspace: React.FC = () => {
                 return (
                   <div
                     key={`day-${dayNum}`}
-                    onClick={() => setSelectedDate(new Date(year, month, dayNum))}
+                    onClick={() => setSelectedDate(new Date(Date.UTC(year, month, dayNum)))}
                     className={`min-h-[60px] sm:min-h-[105px] p-1.5 sm:p-2 transition flex flex-col cursor-pointer ${
                       isSelected
                         ? 'bg-amber-50 dark:bg-amber-950/40 ring-2 ring-inset ring-amber-500'
@@ -1199,10 +1235,10 @@ export const CalendarWorkspace: React.FC = () => {
                                 ? 'bg-amber-100/80 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 hover:bg-amber-200/80'
                                 : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200'
                             }`}
-                            title={`${evt.title} (${new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`}
+                            title={`${evt.title} (${nairobiTimeLabel(evt.startAt)})`}
                           >
                             <span className="font-mono text-[9px] mr-1">
-                              {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {nairobiTimeLabel(evt.startAt)}
                             </span>
                             {evt.title}
                           </div>
@@ -1220,13 +1256,14 @@ export const CalendarWorkspace: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
               <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>Selected: {selectedDate.toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                <span>Selected: {selectedDate.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                   {selectedDayEvents.length} Item{selectedDayEvents.length !== 1 ? 's' : ''}
                 </span>
               </h3>
               <button
                 onClick={() => {
+                  setCreateEventError(null);
                   setEventDate(selectedDateStr);
                   setShowAddEventModal(true);
                 }}
@@ -1256,7 +1293,7 @@ export const CalendarWorkspace: React.FC = () => {
                             {badge.label}
                           </span>
                           <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
-                            {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {nairobiTimeLabel(evt.startAt)}
                           </span>
                           {hasConflict && (
                             <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold flex items-center gap-0.5">
@@ -1322,18 +1359,18 @@ export const CalendarWorkspace: React.FC = () => {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
           <div className="grid grid-cols-7 border-b border-slate-200 dark:border-slate-800 text-center py-2.5 bg-slate-50 dark:bg-slate-950/50">
             {weekDays.map((d) => {
-              const isToday = d.toDateString() === new Date().toDateString();
+              const isToday = d.toUTCString() === calendarDay().toUTCString();
               return (
                 <div key={d.toISOString()} className="space-y-0.5">
                   <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">
-                    {d.toLocaleDateString('en-KE', { weekday: 'short' })}
+                    {d.toLocaleDateString('en-KE', { timeZone: 'UTC', weekday: 'short' })}
                   </div>
                   <div
                     className={`inline-block w-7 h-7 rounded-full leading-7 text-xs font-bold ${
                       isToday ? 'bg-amber-600 text-white' : 'text-slate-800 dark:text-slate-200'
                     }`}
                   >
-                    {d.getDate()}
+                    {d.getUTCDate()}
                   </div>
                 </div>
               );
@@ -1343,7 +1380,7 @@ export const CalendarWorkspace: React.FC = () => {
           <div className="grid grid-cols-7 min-h-[400px] divide-x divide-slate-100 dark:divide-slate-800">
             {weekDays.map((d) => {
               const dateStr = d.toISOString().split('T')[0];
-              const dayEvents = filteredEvents.filter((e) => e.startAt.startsWith(dateStr));
+              const dayEvents = (eventsByDay.get(dateStr) ?? []);
 
               return (
                 <div key={dateStr} className="p-2 space-y-2">
@@ -1363,7 +1400,7 @@ export const CalendarWorkspace: React.FC = () => {
                       >
                         <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-mono">
                           <span>
-                            {new Date(evt.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {nairobiTimeLabel(evt.startAt)}
                           </span>
                           {hasConflict && (
                             <span className="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-0.5">
@@ -1459,7 +1496,7 @@ export const CalendarWorkspace: React.FC = () => {
                 <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                    {new Date(selectedEventForDetail.startAt).toLocaleDateString('en-KE', {
+                    {new Date(selectedEventForDetail.startAt).toLocaleDateString('en-KE', { timeZone: NAIROBI_TIME_ZONE,
                       weekday: 'long',
                       day: 'numeric',
                       month: 'long',
@@ -1467,8 +1504,8 @@ export const CalendarWorkspace: React.FC = () => {
                     })}
                   </div>
                   <div className="text-slate-600 dark:text-slate-400 font-mono text-xs">
-                    {new Date(selectedEventForDetail.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    {selectedEventForDetail.endAt && ` &ndash; ${new Date(selectedEventForDetail.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                    {nairobiTimeLabel(selectedEventForDetail.startAt)}
+                    {selectedEventForDetail.endAt && ` &ndash; ${nairobiTimeLabel(selectedEventForDetail.endAt)}`}
                     {' '}(East Africa Time)
                   </div>
                 </div>
@@ -1806,15 +1843,20 @@ export const CalendarWorkspace: React.FC = () => {
 
             <div>
               <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                Next Court Date (automatically diarizes new hearing event)
+                Next appearance date and time (Nairobi)
               </label>
               <input
-                type="date"
+                type="datetime-local"
+                aria-label="Next appearance date and time (Nairobi)"
                 value={nextCourtDateInput}
                 onChange={(e) => setNextCourtDateInput(e.target.value)}
                 className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs outline-none font-mono"
               />
             </div>
+
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Enter a time only when confirmed. Record a date given without a time in the outcome notes.
+            </p>
 
             {/* Automated Workflow: Filing Directions & Preparation Task */}
             <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 space-y-3">
@@ -1835,11 +1877,12 @@ export const CalendarWorkspace: React.FC = () => {
                 <div className="space-y-2.5 pt-1">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Filing Deadline Date *
+                      Official filing date and time (Nairobi)
                     </label>
                     <input
-                      type="date"
+                      type="datetime-local"
                       required={directionsIssued}
+                      aria-label="Official filing date and time (Nairobi)"
                       value={filingDeadlineInput}
                       onChange={(e) => setFilingDeadlineInput(e.target.value)}
                       className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs font-mono outline-none"
@@ -1942,6 +1985,7 @@ export const CalendarWorkspace: React.FC = () => {
                 <input
                   type="time"
                   required
+                  aria-label="New time (Nairobi)"
                   value={rescheduleTime}
                   onChange={(e) => setRescheduleTime(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs font-mono outline-none"
@@ -2020,6 +2064,9 @@ export const CalendarWorkspace: React.FC = () => {
               </button>
             </div>
 
+            <p className="text-xs text-slate-500 dark:text-slate-400">Dates and times use Nairobi time.</p>
+            {createEventError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{createEventError}</p>}
+
             <div>
               <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                 Event Title / Appearance Purpose *
@@ -2036,10 +2083,11 @@ export const CalendarWorkspace: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                <label htmlFor="calendar-event-matter" className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   Associated Matter
                 </label>
                 <select
+                  id="calendar-event-matter"
                   value={eventMatterId}
                   onChange={(e) => setEventMatterId(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs outline-none font-mono"
@@ -2093,6 +2141,7 @@ export const CalendarWorkspace: React.FC = () => {
                 <input
                   type="time"
                   required
+                  aria-label="Start time (Nairobi)"
                   value={eventTime}
                   onChange={(e) => setEventTime(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs font-mono outline-none"
@@ -2102,10 +2151,11 @@ export const CalendarWorkspace: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                <label htmlFor="calendar-event-assignee" className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   Assigned Advocate / Staff
                 </label>
                 <select
+                  id="calendar-event-assignee"
                   value={eventAssignee}
                   onChange={(e) => setEventAssignee(e.target.value)}
                   className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 text-slate-900 dark:text-slate-100 text-xs outline-none"

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Briefcase, CheckSquare, Calendar, DollarSign, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { nairobiDate, parseNairobiDateTime } from '../../lib/nairobiDateTime';
 
 export const QuickCreateModal: React.FC = () => {
   const {
@@ -33,11 +34,12 @@ export const QuickCreateModal: React.FC = () => {
   // Court event
   const [cTitle, setCTitle] = useState('');
   const [cMatterId, setCMatterId] = useState(matters[0]?.id || '');
-  const [cDate, setCDate] = useState(new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0]);
+  const [cDate, setCDate] = useState(() => nairobiDate(new Date(Date.now() + 5 * 86_400_000)));
   const [cTime, setCTime] = useState('09:00');
   const [cLocation, setCLocation] = useState("Milimani Chief Magistrate's Commercial Court");
   const [cAssignee, setCAssignee] = useState(currentUser.id);
   const [cNotes, setCNotes] = useState('');
+  const [isCourtEventSaving, setIsCourtEventSaving] = useState(false);
 
   // Expense
   const [eMatterId, setEMatterId] = useState(matters[0]?.id || '');
@@ -79,24 +81,39 @@ export const QuickCreateModal: React.FC = () => {
     }, 600);
   };
 
-  const handleCreateCourtEvent = (e: React.FormEvent) => {
+  const handleCreateCourtEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCourtEventSaving) return;
     if (!cTitle.trim()) {
       setError('Event title is required.');
       return;
     }
-    createCalendarEvent({
+    setError(null);
+    let startAt: string;
+    try {
+      startAt = parseNairobiDateTime(`${cDate}T${cTime}`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Enter a valid court date and time.');
+      return;
+    }
+    setIsCourtEventSaving(true);
+    const saved = await createCalendarEvent({
       matterId: cMatterId || undefined,
       title: cTitle,
       eventType: 'court',
-      startAt: `${cDate}T${cTime}:00Z`,
-      endAt: `${cDate}T12:00:00Z`,
+      startAt,
+      endAt: new Date(Date.parse(startAt) + 10_800_000).toISOString(),
       location: cLocation,
       assignedUserId: cAssignee,
       organizerId: currentUser.id,
       courtStatus: 'scheduled',
       notes: cNotes,
     });
+    setIsCourtEventSaving(false);
+    if (!saved) {
+      setError('The court date could not be saved. Check your access and try again.');
+      return;
+    }
     setSuccessMessage('Court date successfully diarized in calendar!');
     setTimeout(() => {
       setIsQuickCreateOpen(false);
@@ -368,10 +385,11 @@ export const QuickCreateModal: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-medium mb-1">Court Sitting Time</label>
+                  <label className="block text-slate-300 font-medium mb-1">Court sitting time (Nairobi)</label>
                   <input
                     type="time"
                     required
+                    aria-label="Start time (Nairobi)"
                     value={cTime}
                     onChange={(e) => setCTime(e.target.value)}
                     className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:border-amber-500 outline-none"
@@ -411,9 +429,10 @@ export const QuickCreateModal: React.FC = () => {
                 </button>
                 <button
                   type="submit"
+                  disabled={isCourtEventSaving}
                   className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium transition flex items-center gap-1.5"
                 >
-                  <Calendar className="w-3.5 h-3.5" /> Diarize Court Date
+                  <Calendar className="w-3.5 h-3.5" /> {isCourtEventSaving ? "Saving..." : "Diarize Court Date"}
                 </button>
               </div>
             </form>

@@ -412,7 +412,9 @@ test('T-05 tasks save canonically, notify assignees, enforce dependencies, and p
   await expect(page.getByRole('combobox', { name: `Status for ${dependentTitle}` })).toHaveValue('in_progress');
 });
 
-test('T-06 court outcomes persist linked court work, survive replay, and enforce recording permission', async ({ page, browser }) => {
+const nairobiCalendarTest = test.extend({ timezoneId: 'America/Los_Angeles' });
+
+nairobiCalendarTest('T-06 court outcomes persist linked court work, survive replay, and enforce recording permission', async ({ page, browser }) => {
   await signInSeedAdmin(page);
 
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -445,26 +447,51 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   expect(matterResponse.status(), await matterResponse.text()).toBe(201);
   const matter = await matterResponse.json() as { id: string; internalReference: string };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Nairobi' });
   const eventTitle = `Synthetic T-06 Mention ${suffix}`;
-  const eventResponse = await postJson(page.request, '/calendar/events', {
-    matterId: matter.id,
-    title: eventTitle,
-    eventType: 'COURT',
-    startAt: `${today}T06:00:00.000Z`,
-    endAt: `${today}T07:00:00.000Z`,
-    timezone: 'Africa/Nairobi',
-    assignedUserId: 'doc-test-approver',
-    sourceType: 'ACCEPTANCE',
-    editPolicy: 'REASON_REQUIRED',
-    notes: 'Synthetic appearance record for authenticated acceptance.',
-  });
+  await page.goto(webBase + '/calendar');
+  await expect(page.getByRole('heading', { name: 'Court Calendar & Case Appearances' })).toBeVisible();
+  await page.getByRole('button', { name: 'agenda', exact: true }).click();
+  await page.getByRole('button', { name: 'Diarize', exact: true }).click();
+  const diary = page.locator('form').filter({ hasText: 'Diarize Court Appearance or Event' });
+  await diary.getByPlaceholder('e.g. Plaint Mention for Directions before Hon. Justice Mwangi').fill(eventTitle);
+  await diary.getByLabel('Associated Matter').selectOption(matter.id);
+  await diary.getByLabel('Assigned Advocate / Staff').selectOption('doc-test-approver');
+  await diary.locator('input[type="date"]').fill(today);
+  await diary.getByLabel('Start time (Nairobi)').fill('08:15');
+  const [eventResponse] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/calendar/events'),
+    diary.getByRole('button', { name: 'Save to Calendar', exact: true }).click(),
+  ]);
   expect(eventResponse.status(), await eventResponse.text()).toBe(201);
-  const event = await eventResponse.json() as { id: string };
+  const event = await eventResponse.json() as { id: string; startAt: string; endAt: string };
+  expect(event.startAt).toBe(today + 'T05:15:00.000Z');
+  expect(event.endAt).toBe(today + 'T07:15:00.000Z');
+
+  const firstEventCard = page.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  await firstEventCard.getByRole('button', { name: 'Details', exact: true }).click();
+  await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
+  const rescheduleForm = page.locator('form').filter({ hasText: 'Reschedule Appearance / Event' });
+  const newTime = rescheduleForm.getByLabel('New time (Nairobi)');
+  await expect(newTime).toHaveValue('08:15');
+  await newTime.fill('09:00');
+  await rescheduleForm.locator('textarea').fill('Court confirmed the corrected start time.');
+  const [rescheduleResponse] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/v1/calendar/events/' + event.id + '/reschedule'),
+    rescheduleForm.getByRole('button', { name: 'Confirm Reschedule' }).click(),
+  ]);
+  expect(rescheduleResponse.ok(), await rescheduleResponse.text()).toBeTruthy();
+  const rescheduled = await rescheduleResponse.json() as { event: { startAt: string; endAt: string } };
+  expect(rescheduled.event.startAt).toBe(today + 'T06:00:00.000Z');
+  expect(rescheduled.event.endAt).toBe(today + 'T08:00:00.000Z');
 
   const outcomeText = 'Court directed the respondent to file submissions and adjourned the matter for mention.';
-  const nextHearingDate = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-  const officialDeadlineDate = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const offsetDate = (days: number) => new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
+  const nextHearingDate = offsetDate(2);
+  const officialDeadlineDate = offsetDate(4);
+  const expectedNextHearing = nextHearingDate + 'T06:00:00.000Z';
+  const expectedDeadline = offsetDate(3) + 'T21:30:00.000Z';
   const filingTitle = `Synthetic T-06 Court Submissions ${suffix}`;
 
   await page.goto(`${webBase}/calendar`);
@@ -472,6 +499,7 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   await page.getByRole('button', { name: 'agenda', exact: true }).click();
   const eventCard = page.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
   await expect(eventCard).toBeVisible();
+  await expect(eventCard).toContainText('09:00');
   await eventCard.getByRole('button', { name: 'Record Outcome', exact: true }).click();
 
   const outcomeForm = page.locator('form').filter({ hasText: 'Record Court Outcome & Auto-Workflow' });
@@ -479,9 +507,9 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   await outcomeForm.locator('select').first().selectOption('adjourned');
   await outcomeForm.getByPlaceholder('e.g. Defendant counsel granted 14 days to file replying affidavit. Mention on 28th October for pre-trial directions...')
     .fill(outcomeText);
-  await outcomeForm.locator('input[type="date"]').nth(0).fill(nextHearingDate);
+  await outcomeForm.getByLabel('Next appearance date and time (Nairobi)').fill(nextHearingDate + 'T09:00');
   await outcomeForm.locator('input[type="checkbox"]').first().check();
-  await outcomeForm.locator('input[type="date"]').nth(1).fill(officialDeadlineDate);
+  await outcomeForm.getByLabel('Official filing date and time (Nairobi)').fill(officialDeadlineDate + 'T00:30');
   await outcomeForm.getByPlaceholder('e.g. File and serve Supplementary Affidavit & Submissions').fill(filingTitle);
 
   const outcomeRequestPromise = page.waitForRequest((request) =>
@@ -502,16 +530,16 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   };
   expect(submittedOutcome.status).toBe('adjourned');
   expect(submittedOutcome.outcome).toBe(outcomeText);
-  expect(submittedOutcome.nextDate).toContain(nextHearingDate);
+  expect(submittedOutcome.nextDate).toBe(expectedNextHearing);
   expect(submittedOutcome.deadline?.title).toBe(filingTitle);
-  expect(submittedOutcome.deadline?.officialDueAt).toContain(officialDeadlineDate);
+  expect(submittedOutcome.deadline?.officialDueAt).toBe(expectedDeadline);
 
   const outcomeResult = await outcomeResponse.json() as {
     replayed: boolean;
     calendarSyncStatus: string;
     outcome: { id: string; eventId: string; nextEventId: string | null; deadlineId: string | null; deadlineEventId: string | null; taskId: string | null };
     event: { id: string; status: string };
-    nextEvent: { id: string } | null;
+    nextEvent: { id: string; startAt: string } | null;
     deadline: { id: string; officialDueAt: string } | null;
     deadlineEvent: { id: string; editPolicy: string } | null;
     task: { id: string; title: string; officialDeadlineAt: string } | null;
@@ -520,14 +548,21 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   expect(outcomeResult.outcome.eventId).toBe(event.id);
   expect(outcomeResult.event.status).toBe('adjourned');
   expect(outcomeResult.nextEvent?.id).toBe(outcomeResult.outcome.nextEventId);
+  expect(outcomeResult.nextEvent?.startAt).toBe(expectedNextHearing);
   expect(outcomeResult.deadline?.id).toBe(outcomeResult.outcome.deadlineId);
   expect(outcomeResult.deadlineEvent?.id).toBe(outcomeResult.outcome.deadlineEventId);
   expect(outcomeResult.deadlineEvent?.editPolicy).toBe('LOCKED');
   expect(outcomeResult.task?.id).toBe(outcomeResult.outcome.taskId);
   expect(outcomeResult.task?.title).toBe(`Draft Pleadings / Submissions (${eventTitle})`);
-  expect(outcomeResult.task?.officialDeadlineAt).toContain(officialDeadlineDate);
+  expect(outcomeResult.task?.officialDeadlineAt).toBe(expectedDeadline);
   expect(['QUEUED', 'RETRY_REQUIRED']).toContain(outcomeResult.calendarSyncStatus);
   await expect(page.getByRole('status').filter({ hasText: 'The court outcome and linked records are saved.' })).toBeVisible();
+
+  const officialDayLabel = new Date(officialDeadlineDate).toLocaleDateString('en-KE', { dateStyle: 'full', timeZone: 'UTC' });
+  await page.getByRole('button', { name: officialDayLabel, exact: true }).click();
+  const deadlineCard = page.getByText(`FILING DEADLINE: ${filingTitle}`, { exact: true })
+    .locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  await expect(deadlineCard).toContainText('00:30');
 
   await page.reload();
   await page.getByRole('button', { name: 'agenda', exact: true }).click();
@@ -537,7 +572,7 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
   await savedEventCard.getByRole('button', { name: 'Details', exact: true }).click();
   await expect(page.getByText(outcomeText, { exact: true })).toBeVisible();
 
-  const reviewerContext = await browser.newContext();
+  const reviewerContext = await browser.newContext({ timezoneId: 'Asia/Tokyo', baseURL: webBase });
   const reviewerSession = await createApiSession('documents.approver@example.test', process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
   const limitedSession = await createApiSession('documents.finance@example.test', process.env.SEED_ADMIN_PASSWORD || 'Kka-Documents-Test-2026!');
   try {
@@ -558,7 +593,7 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
     expect(persistedTasksResponse.ok()).toBeTruthy();
     const persistedTasks = await persistedTasksResponse.json() as Array<{ id: string; title: string; officialDeadlineAt: string | null }>;
     expect(persistedTasks.filter((candidate) => candidate.id === outcomeResult.task?.id)).toHaveLength(1);
-    expect(persistedTasks.find((candidate) => candidate.id === outcomeResult.task?.id)?.officialDeadlineAt).toContain(officialDeadlineDate);
+    expect(persistedTasks.find((candidate) => candidate.id === outcomeResult.task?.id)?.officialDeadlineAt).toBe(expectedDeadline);
 
     const replayResponse = await postJson(reviewerSession, `/calendar/events/${event.id}/court-outcome`, submittedOutcome);
     expect(replayResponse.ok(), await replayResponse.text()).toBeTruthy();
@@ -582,6 +617,7 @@ test('T-06 court outcomes persist linked court work, survive replay, and enforce
     await reviewerPage.getByRole('button', { name: 'agenda', exact: true }).click();
     const reviewerEventCard = reviewerPage.getByText(eventTitle, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
     await expect(reviewerEventCard).toBeVisible();
+    await expect(reviewerEventCard).toContainText('09:00');
     await reviewerEventCard.getByRole('button', { name: 'Details', exact: true }).click();
     await expect(reviewerPage.getByText(outcomeText, { exact: true })).toBeVisible();
   } finally {

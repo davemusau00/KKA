@@ -128,6 +128,7 @@ import {
 import { evaluateTaskDependencies, canUpdateTaskStatus } from '../utils/taskDependencies';
 import { directoryApi, organizationApi, usersApi, notificationsApi, healthApi, authApi, settingsApi, clientsApi, tasksApi, intakeApi, calendarApi, deadlinesApi, mattersApi, mapIntakePartyInput, mapTaskFromApi, mapTaskStatusToApi } from '../lib/api';
 import { runtimeConfig } from '../config/runtime';
+import { parseNairobiDateTime } from '../lib/nairobiDateTime';
 import type { TourTrackKey } from '../components/onboarding/GuidedTourEngine';
 
 const EMPTY_USER: UserProfile = {
@@ -1939,17 +1940,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const event = calendarEvents.find((e) => e.id === eventId);
       if (!event) return { success: false, error: 'Court event not found' };
 
+      let nextDate: string | undefined;
+      let officialDueAt: string | undefined;
+      try {
+        if (nextHearingDate) nextDate = parseNairobiDateTime(nextHearingDate);
+        if (workflowAutomation?.filingDeadlineDate) {
+          officialDueAt = parseNairobiDateTime(workflowAutomation.filingDeadlineDate);
+        }
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Enter a valid court date and time.' };
+      }
+
       if (!runtimeConfig.enableDemoMode) {
-        const asIso = (date: string, hour: string) => date.includes('T') ? new Date(date).toISOString() : `${date}T${hour}:00.000Z`;
         return calendarApi.outcome(eventId, {
           outcome: outcomeNotes,
           status,
-          nextDate: nextHearingDate ? asIso(nextHearingDate, '09:00') : undefined,
+          nextDate,
           directions: outcomeNotes,
-          deadline: workflowAutomation?.filingDeadlineDate ? {
-            officialDueAt: asIso(workflowAutomation.filingDeadlineDate, '16:00'),
-            title: workflowAutomation.filingTitle || `Court Directions Filing: ${event.title}`,
-            taskTitle: workflowAutomation.draftingTaskTitle,
+          deadline: officialDueAt ? {
+            officialDueAt,
+            title: workflowAutomation?.filingTitle || `Court Directions Filing: ${event.title}`,
+            taskTitle: workflowAutomation?.draftingTaskTitle,
             assignedToId: event.assignedUserId,
           } : undefined,
         }).then((response) => {
@@ -2002,14 +2013,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         });
 
         // Automatically diarize the next date if provided!
-        if (nextHearingDate) {
+        if (nextDate) {
           const nextDateEvent: CalendarEvent = {
             id: `evt-${Date.now()}`,
             matterId: event.matterId,
             title: `Next Court Mention/Hearing (${event.title})`,
             eventType: 'court',
-            startAt: `${nextHearingDate}T09:00:00Z`,
-            endAt: `${nextHearingDate}T11:00:00Z`,
+            startAt: nextDate,
+            endAt: new Date(Date.parse(nextDate) + 7_200_000).toISOString(),
             location: event.location,
             assignedUserId: event.assignedUserId,
             organizerId: currentUser.id,
@@ -2031,14 +2042,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
 
         // Automatic Workflow: Court Filing Deadline & Internal Drafting Task
-        if (workflowAutomation?.filingDeadlineDate) {
+        if (officialDueAt && workflowAutomation) {
           const dlTitle = workflowAutomation.filingTitle || `Court Directions Filing: ${event.title}`;
           const newDeadline: Deadline = {
             id: `dl-${Date.now()}`,
             matterId: event.matterId,
             title: dlTitle,
             deadlineType: 'court_directions',
-            officialDueAt: workflowAutomation.filingDeadlineDate,
+            officialDueAt,
             source: `Court Order / Directions (${event.title})`,
             riskLevel: 'critical',
             notes: `Directions ordered by court: ${outcomeNotes}`,
@@ -2050,8 +2061,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             matterId: event.matterId,
             title: `⏰ FILING DEADLINE: ${dlTitle}`,
             eventType: 'deadline',
-            startAt: `${workflowAutomation.filingDeadlineDate}T16:00:00Z`,
-            endAt: `${workflowAutomation.filingDeadlineDate}T17:00:00Z`,
+            startAt: officialDueAt,
+            endAt: new Date(Date.parse(officialDueAt) + 3_600_000).toISOString(),
             location: event.location,
             assignedUserId: event.assignedUserId,
             organizerId: currentUser.id,
